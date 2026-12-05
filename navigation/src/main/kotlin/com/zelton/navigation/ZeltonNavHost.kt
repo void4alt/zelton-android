@@ -75,7 +75,9 @@ private data class NavTab(
 fun ZeltonNavHost(
     showOnboarding: Boolean,
     onCompleteOnboarding: () -> Unit,
-    appVersionName: String
+    appVersionName: String,
+    incomingFileUri: String? = null,
+    onConsumeIncomingFile: () -> Unit = {}
 ) {
     if (showOnboarding) {
         OnboardingFlow(onDone = onCompleteOnboarding)
@@ -137,7 +139,9 @@ fun ZeltonNavHost(
                     },
                     onOpenExplore = {
                         navController.navigate(ZeltonRoutes.explore())
-                    }
+                    },
+                    incomingFileUri = incomingFileUri,
+                    onConsumeIncomingFile = onConsumeIncomingFile
                 )
             }
             composable(

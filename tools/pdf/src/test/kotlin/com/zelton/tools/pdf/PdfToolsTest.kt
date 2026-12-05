@@ -1,6 +1,8 @@
 package com.zelton.tools.pdf
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -37,8 +39,17 @@ class PdfToolsTest {
         return "file://${f.absolutePath}"
     }
 
+    private fun createSampleImage(context: Context): String {
+        val f = File.createTempFile("pdf_img_", ".png", context.cacheDir)
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.MAGENTA)
+        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        return "file://${f.absolutePath}"
+    }
+
     @Test
-    fun allPdfToolsWorkOnRealPdfs() = runTest {
+    fun allTwelvePdfToolsWorkOnRealPdfs() = runTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val saf = SafFileHelper(ctx)
         val init = PdfBoxInitializer(ctx)
@@ -86,5 +97,23 @@ class PdfToolsTest {
 
         assertTrue(PdfMetadataTool(saf, init).execute(ToolExecutionRequest(inputUris = listOf(mergedUri))) is ToolExecutionResult.TextOutput)
         assertTrue(PdfWatermarkTool(saf, init).execute(ToolExecutionRequest(inputUris = listOf(mergedUri))) is ToolExecutionResult.FileOutput)
+
+        // ImagesToPdf -> PdfToImages -> PdfCompress (using image-backed PDF so PDFBox renderer renders cleanly on JVM)
+        val imgUri = createSampleImage(ctx)
+        val imgPdf = ImagesToPdfTool(ctx, saf).execute(
+            ToolExecutionRequest(inputUris = listOf(imgUri, imgUri))
+        ) as ToolExecutionResult.FileOutput
+        val imgPdfUri = "file://${imgPdf.files.first().filePath}"
+        assertTrue(File(imgPdf.files.first().filePath).length() > 100)
+
+        val renderedImgs = PdfToImagesTool(saf, init).execute(
+            ToolExecutionRequest(inputUris = listOf(imgPdfUri), options = mapOf("format" to "PNG", "dpi" to "72"))
+        ) as ToolExecutionResult.FileOutput
+        assertEquals(2, renderedImgs.files.size)
+
+        val compressedPdf = PdfCompressTool(saf, init).execute(
+            ToolExecutionRequest(inputUris = listOf(imgPdfUri), options = mapOf("quality" to "50", "dpi" to "72"))
+        ) as ToolExecutionResult.FileOutput
+        assertTrue(File(compressedPdf.files.first().filePath).length() > 100)
     }
 }

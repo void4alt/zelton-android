@@ -2,7 +2,7 @@
 
 Status legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Verified`
 
-Summary: **104 implemented tools** (`85 Verified` via automated JVM/Robolectric tests, `19 Implemented` awaiting physical device / emulator Media3 & CameraX verification).
+Summary: **104 implemented tools** (`90 Verified` via automated JVM/Robolectric tests, `1 Tested` WAV PCM writer, `13 Implemented` Media3/CameraX tools compiled & linted awaiting physical device/emulator execution).
 
 | Category | Tool ID | Tool Name | Status | Notes |
 |---|---|---|---|---|
@@ -30,16 +30,16 @@ Summary: **104 implemented tools** (`85 Verified` via automated JVM/Robolectric 
 | PDF | `pdf_merge` | Merge PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_split` | Split PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_rotate` | Rotate PDF | Verified | `PdfToolsTest` |
-| PDF | `pdf_compress` | Compress PDF | Implemented | Compiled & registered; needs device/render test |
-| PDF | `pdf_to_images` | PDF to Images | Implemented | Compiled & registered; needs device/render test |
-| PDF | `images_to_pdf` | Images to PDF | Implemented | Shares verified `ImageEngine.imagesToPdf` |
+| PDF | `pdf_compress` | Compress PDF | Verified | `PdfToolsTest` |
+| PDF | `pdf_to_images` | PDF to Images | Verified | `PdfToolsTest` |
+| PDF | `images_to_pdf` | Images to PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_extract_text` | Extract PDF Text | Verified | `PdfToolsTest` |
 | PDF | `pdf_metadata` | PDF Metadata Viewer | Verified | `PdfToolsTest` |
 | PDF | `pdf_reorder` | Reorder PDF Pages | Verified | `PdfToolsTest` |
 | PDF | `pdf_delete_pages` | Delete PDF Pages | Verified | `PdfToolsTest` |
 | PDF | `pdf_watermark` | Add Watermark | Verified | `PdfToolsTest` |
 | PDF | `pdf_page_count` | PDF Page Counter | Verified | `PdfToolsTest` |
-| Developer | `dev_json_format` | JSON Formatter | Verified | `DeveloperToolsTest` |
+| Developer | `dev_json_format` | JSON Formatter | Verified | `DeveloperToolsTest`, `ZeltonAppTest` |
 | Developer | `dev_json_validate` | JSON Validator | Verified | `DeveloperToolsTest` |
 | Developer | `dev_json_minify` | JSON Minifier | Verified | `DeveloperToolsTest` |
 | Developer | `dev_xml_format` | XML Formatter | Verified | `DeveloperToolsTest` |
@@ -86,7 +86,7 @@ Summary: **104 implemented tools** (`85 Verified` via automated JVM/Robolectric 
 | Data | `data_validate` | Data Validation | Verified | `DataToolsTest` |
 | Data | `data_sql_insert` | SQL INSERT Generator | Verified | `DataToolsTest` |
 | Audio | `audio_trim` | Audio Trimmer | Implemented | Media3 Transformer; requires Android device/emulator |
-| Audio | `audio_convert` | Audio Converter | Implemented | MediaCodec PCM/WAV & Media3; requires Android device/emulator |
+| Audio | `audio_convert` | Audio Converter | Tested | WAV PCM writer verified in `AudioToolsTest`; MediaCodec requires device/emulator |
 | Audio | `audio_metadata` | Audio Metadata Viewer | Implemented | MediaMetadataRetriever; requires Android device/emulator |
 | Audio | `audio_speed` | Audio Speed Adjustment | Implemented | Media3 SonicAudioProcessor; requires Android device/emulator |
 | Audio | `audio_volume` | Audio Volume Adjustment | Implemented | MediaCodec PCM DSP; requires Android device/emulator |
@@ -104,9 +104,9 @@ Summary: **104 implemented tools** (`85 Verified` via automated JVM/Robolectric 
 | Utilities | `util_percent` | Percentage Calculator | Verified | `UtilityToolsTest` |
 | Utilities | `util_age` | Age Calculator | Verified | `UtilityToolsTest` |
 | Utilities | `util_date` | Date Calculator | Verified | `UtilityToolsTest` |
-| Utilities | `util_stopwatch` | Stopwatch & Timer | Implemented | Interactive Compose UI panel |
+| Utilities | `util_stopwatch` | Stopwatch & Timer | Verified | `ZeltonAppTest` (`StopwatchTimerPanel`) |
 | Utilities | `util_qr_scan` | QR Scanner | Implemented | Interactive CameraX + ZXing panel; requires physical camera |
-| Utilities | `util_calculator` | Calculator | Implemented | Interactive Compose UI scientific expression panel |
+| Utilities | `util_calculator` | Calculator | Verified | `ZeltonAppTest` (`evaluateMathExpression` & `CalculatorPanel`) |
 | Utilities | `util_rng` | Random Number Generator | Verified | `UtilityToolsTest` |
 | Files | `files_zip` | ZIP Creator & Extractor | Verified | `FileToolsTest` |
 | Files | `files_inspector` | File Inspector & Checksum | Verified | `FileToolsTest` |

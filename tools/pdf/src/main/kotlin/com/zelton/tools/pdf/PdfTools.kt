@@ -441,7 +441,7 @@ class PdfToImagesTool @Inject constructor(
         return try {
             val outFiles = mutableListOf<GeneratedFile>()
             // Prefer native Android PdfRenderer when available for crisp system font rendering, fallback to PdfBox
-            val nativeUsed = runCatching {
+            runCatching {
                 ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
                         val scale = dpi / 72f
@@ -459,10 +459,9 @@ class PdfToImagesTool @Inject constructor(
                         }
                     }
                 }
-                true
-            }.getOrDefault(false)
+            }
 
-            if (!nativeUsed) {
+            if (outFiles.isEmpty()) {
                 PDDocument.load(temp).use { doc ->
                     val renderer = PDFRenderer(doc)
                     for (i in 0 until doc.numberOfPages) {
@@ -663,7 +662,7 @@ class PdfWatermarkTool @Inject constructor(
                         cs.setGraphicsStateParameters(gs)
                         cs.beginText()
                         cs.setFont(PDType1Font.HELVETICA_BOLD, 44f)
-                        cs.setNonStrokingColor(124, 92, 255)
+                        cs.setNonStrokingColor(124f / 255f, 92f / 255f, 1f)
                         val m = Matrix.getRotateInstance(Math.toRadians(35.0), box.width * 0.25f, box.height * 0.35f)
                         cs.setTextMatrix(m)
                         cs.showText(text)

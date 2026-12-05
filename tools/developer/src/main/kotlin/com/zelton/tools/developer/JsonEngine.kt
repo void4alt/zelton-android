@@ -21,7 +21,7 @@ sealed interface JsonParseOutcome {
 }
 
 object JsonEngine {
-    private val strictJson = Json { isLenient = false; allowTrailingComma = false }
+    private val strictJson = Json { isLenient = false }
 
     fun parse(input: String): JsonParseOutcome {
         if (input.isBlank()) return JsonParseOutcome.Invalid("JSON input is empty", 1, 1)
