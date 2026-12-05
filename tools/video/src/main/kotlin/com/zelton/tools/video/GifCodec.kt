@@ -1,0 +1,368 @@
+package com.zelton.tools.video
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import kotlin.math.abs
+
+/**
+ * Self-contained GIF89a animated encoder and frame decoder supporting API 26+
+ * without external native binaries.
+ */
+object GifCodec {
+    // --- Animated GIF89a Encoder (6-6-6 web-safe 216-color palette + LZW) ---
+    fun encodeAnimatedGif(frames: List<Bitmap>, delayCentiseconds: Int, out: OutputStream) {
+        if (frames.isEmpty()) throw IllegalArgumentException("No frames to encode")
+        val w = frames.first().width
+        val h = frames.first().height
+
+        // Header
+        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
+        writeShortLE(out, w)
+        writeShortLE(out, h)
+        // Global Color Table Flag=1, Color Res=7, Sort=0, GCT Size=7 (256 colors)
+        out.write(0xF7)
+        out.write(0) // bg index
+        out.write(0) // pixel aspect ratio
+
+        // 256-color palette: 216 (6x6x6 RGB cube) + 40 grayscale
+        val palette = IntArray(256)
+        var pIdx = 0
+        for (r in 0..5) {
+            for (g in 0..5) {
+                for (b in 0..5) {
+                    palette[pIdx++] = Color.rgb(r * 51, g * 51, b * 51)
+                }
+            }
+        }
+        for (i in 0 until 40) {
+            val v = (i * 255) / 39
+            palette[pIdx++] = Color.rgb(v, v, v)
+        }
+        for (c in palette) {
+            out.write(Color.red(c))
+            out.write(Color.green(c))
+            out.write(Color.blue(c))
+        }
+
+        // Netscape looping extension
+        out.write(0x21)
+        out.write(0xFF)
+        out.write(11)
+        out.write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
+        out.write(3)
+        out.write(1)
+        writeShortLE(out, 0) // infinite loop
+        out.write(0)
+
+        for (rawFrame in frames) {
+            val frame = if (rawFrame.width == w && rawFrame.height == h) rawFrame
+            else Bitmap.createScaledBitmap(rawFrame, w, h, true)
+
+            // Graphic Control Extension
+            out.write(0x21)
+            out.write(0xF9)
+            out.write(4)
+            out.write(0x04) // disposal = 1 (do not dispose)
+            writeShortLE(out, delayCentiseconds.coerceIn(2, 500))
+            out.write(0) // transparent index
+            out.write(0)
+
+            // Image Descriptor
+            out.write(0x2C)
+            writeShortLE(out, 0)
+            writeShortLE(out, 0)
+            writeShortLE(out, w)
+            writeShortLE(out, h)
+            out.write(0) // use global color table
+
+            val pixels = IntArray(w * h)
+            frame.getPixels(pixels, 0, w, 0, 0, w, h)
+            val indices = ByteArray(pixels.size) { idx ->
+                val c = pixels[idx]
+                val r = (Color.red(c) + 25) / 51
+                val g = (Color.green(c) + 25) / 51
+                val b = (Color.blue(c) + 25) / 51
+                (r.coerceIn(0, 5) * 36 + g.coerceIn(0, 5) * 6 + b.coerceIn(0, 5)).toByte()
+            }
+            if (frame !== rawFrame) frame.recycle()
+            writeLzwData(out, indices, 8)
+        }
+
+        out.write(0x3B) // Trailer
+    }
+
+    private fun writeLzwData(out: OutputStream, indices: ByteArray, minCodeSize: Int) {
+        out.write(minCodeSize)
+        val clearCode = 1 shl minCodeSize
+        val eoiCode = clearCode + 1
+
+        val bitStream = BitWriter()
+        var codeSize = minCodeSize + 1
+        var nextCode = eoiCode + 1
+        val dict = HashMap<Long, Int>(4096)
+
+        fun resetDict() {
+            dict.clear()
+            codeSize = minCodeSize + 1
+            nextCode = eoiCode + 1
+        }
+
+        bitStream.write(clearCode, codeSize)
+        resetDict()
+
+        if (indices.isNotEmpty()) {
+            var prefix = indices[0].toInt() and 0xFF
+            for (i in 1 until indices.size) {
+                val k = indices[i].toInt() and 0xFF
+                val key = (prefix.toLong() shl 8) or k.toLong()
+                val existing = dict[key]
+                if (existing != null) {
+                    prefix = existing
+                } else {
+                    bitStream.write(prefix, codeSize)
+                    if (nextCode < 4096) {
+                        dict[key] = nextCode++
+                        if (nextCode > (1 shl codeSize) && codeSize < 12) {
+                            codeSize++
+                        }
+                    } else {
+                        bitStream.write(clearCode, codeSize)
+                        resetDict()
+                    }
+                    prefix = k
+                }
+            }
+            bitStream.write(prefix, codeSize)
+        }
+        bitStream.write(eoiCode, codeSize)
+        val lzwBytes = bitStream.finish()
+
+        // Write sub-blocks (max 255 bytes each)
+        var offset = 0
+        while (offset < lzwBytes.size) {
+            val chunk = minOf(255, lzwBytes.size - offset)
+            out.write(chunk)
+            out.write(lzwBytes, offset, chunk)
+            offset += chunk
+        }
+        out.write(0) // Block terminator
+    }
+
+    private class BitWriter {
+        private val bytes = ByteArrayOutputStream()
+        private var acc = 0
+        private var bits = 0
+
+        fun write(code: Int, width: Int) {
+            acc = acc or (code shl bits)
+            bits += width
+            while (bits >= 8) {
+                bytes.write(acc and 0xFF)
+                acc = acc ushr 8
+                bits -= 8
+            }
+        }
+
+        fun finish(): ByteArray {
+            if (bits > 0) bytes.write(acc and 0xFF)
+            return bytes.toByteArray()
+        }
+    }
+
+    private fun writeShortLE(out: OutputStream, value: Int) {
+        out.write(value and 0xFF)
+        out.write((value ushr 8) and 0xFF)
+    }
+
+    // --- GIF89a Frame Decoder ---
+    fun decodeGifFrames(data: ByteArray, maxFrames: Int = 30): List<Bitmap> {
+        if (data.size < 14) throw IllegalArgumentException("Not a valid GIF file")
+        val header = String(data, 0, 6, Charsets.US_ASCII)
+        if (!header.startsWith("GIF8")) throw IllegalArgumentException("Invalid GIF header")
+        var pos = 6
+        val screenW = readShortLE(data, pos); pos += 2
+        val screenH = readShortLE(data, pos); pos += 2
+        val packed = data[pos++].toInt() and 0xFF
+        pos += 2 // bg + aspect
+        val hasGct = (packed and 0x80) != 0
+        val gctSize = 1 shl ((packed and 0x07) + 1)
+        val gct = if (hasGct) {
+            IntArray(gctSize) {
+                val r = data[pos++].toInt() and 0xFF
+                val g = data[pos++].toInt() and 0xFF
+                val b = data[pos++].toInt() and 0xFF
+                Color.rgb(r, g, b)
+            }
+        } else IntArray(0)
+
+        val frames = mutableListOf<Bitmap>()
+        val canvasPixels = IntArray(screenW * screenH)
+        var transparentIdx = -1
+
+        while (pos < data.size && frames.size < maxFrames) {
+            when (data[pos++].toInt() and 0xFF) {
+                0x3B -> break // Trailer
+                0x21 -> {
+                    val label = data[pos++].toInt() and 0xFF
+                    if (label == 0xF9 && pos < data.size) {
+                        val blockSize = data[pos++].toInt() and 0xFF
+                        if (blockSize == 4 && pos + 4 <= data.size) {
+                            val gcePacked = data[pos].toInt() and 0xFF
+                            val hasTrans = (gcePacked and 0x01) != 0
+                            transparentIdx = if (hasTrans) (data[pos + 3].toInt() and 0xFF) else -1
+                            pos += 4
+                        } else {
+                            pos += blockSize
+                        }
+                        while (pos < data.size) {
+                            val sz = data[pos++].toInt() and 0xFF
+                            if (sz == 0) break
+                            pos += sz
+                        }
+                    } else {
+                        while (pos < data.size) {
+                            val sz = data[pos++].toInt() and 0xFF
+                            if (sz == 0) break
+                            pos += sz
+                        }
+                    }
+                }
+                0x2C -> {
+                    val ix = readShortLE(data, pos); pos += 2
+                    val iy = readShortLE(data, pos); pos += 2
+                    val iw = readShortLE(data, pos); pos += 2
+                    val ih = readShortLE(data, pos); pos += 2
+                    val ipacked = data[pos++].toInt() and 0xFF
+                    val hasLct = (ipacked and 0x80) != 0
+                    val interlace = (ipacked and 0x40) != 0
+                    val lct = if (hasLct) {
+                        val sz = 1 shl ((ipacked and 0x07) + 1)
+                        IntArray(sz) {
+                            val r = data[pos++].toInt() and 0xFF
+                            val g = data[pos++].toInt() and 0xFF
+                            val b = data[pos++].toInt() and 0xFF
+                            Color.rgb(r, g, b)
+                        }
+                    } else gct
+
+                    val minCodeSize = data[pos++].toInt() and 0xFF
+                    val compressed = ByteArrayOutputStream()
+                    while (pos < data.size) {
+                        val sz = data[pos++].toInt() and 0xFF
+                        if (sz == 0) break
+                        compressed.write(data, pos, sz)
+                        pos += sz
+                    }
+                    val indices = decodeLzw(compressed.toByteArray(), minCodeSize, iw * ih)
+                    var srcIdx = 0
+                    for (row in 0 until ih) {
+                        val targetY = iy + row
+                        if (targetY !in 0 until screenH) {
+                            srcIdx += iw
+                            continue
+                        }
+                        for (col in 0 until iw) {
+                            val cIdx = indices.getOrElse(srcIdx++) { 0 }
+                            if (cIdx != transparentIdx && cIdx in lct.indices) {
+                                val targetX = ix + col
+                                if (targetX in 0 until screenW) {
+                                    canvasPixels[targetY * screenW + targetX] = lct[cIdx]
+                                }
+                            }
+                        }
+                    }
+                    if (!interlace) {
+                        frames.add(Bitmap.createBitmap(canvasPixels, screenW, screenH, Bitmap.Config.ARGB_8888))
+                    } else {
+                        frames.add(Bitmap.createBitmap(canvasPixels, screenW, screenH, Bitmap.Config.ARGB_8888))
+                    }
+                    transparentIdx = -1
+                }
+                else -> break
+            }
+        }
+        return frames
+    }
+
+    private fun decodeLzw(data: ByteArray, minCodeSize: Int, expectedPixels: Int): IntArray {
+        val out = IntArray(expectedPixels)
+        var outPos = 0
+        val clearCode = 1 shl minCodeSize
+        val eoiCode = clearCode + 1
+        var codeSize = minCodeSize + 1
+        var nextCode = eoiCode + 1
+        var codeMask = (1 shl codeSize) - 1
+
+        val prefix = IntArray(4096)
+        val suffix = IntArray(4096)
+        val stack = IntArray(4097)
+        for (i in 0 until clearCode) suffix[i] = i
+
+        var bytePos = 0
+        var bitBuf = 0
+        var bitCount = 0
+        fun nextCode(): Int {
+            while (bitCount < codeSize && bytePos < data.size) {
+                bitBuf = bitBuf or ((data[bytePos++].toInt() and 0xFF) shl bitCount)
+                bitCount += 8
+            }
+            if (bitCount < codeSize) return eoiCode
+            val code = bitBuf and codeMask
+            bitBuf = bitBuf ushr codeSize
+            bitCount -= codeSize
+            return code
+        }
+
+        var oldCode = -1
+        var first = 0
+        while (outPos < expectedPixels) {
+            val code = nextCode()
+            if (code == eoiCode) break
+            if (code == clearCode) {
+                codeSize = minCodeSize + 1
+                codeMask = (1 shl codeSize) - 1
+                nextCode = eoiCode + 1
+                oldCode = -1
+                continue
+            }
+            if (oldCode == -1) {
+                if (code < clearCode) out[outPos++] = suffix[code]
+                oldCode = code
+                first = code
+                continue
+            }
+            var inCode = code
+            var top = 0
+            var cur = code
+            if (cur >= nextCode) {
+                stack[top++] = first
+                cur = oldCode
+            }
+            while (cur >= clearCode && top < stack.size - 1) {
+                stack[top++] = suffix[cur]
+                cur = prefix[cur]
+            }
+            first = suffix[cur]
+            stack[top++] = first
+            if (nextCode < 4096) {
+                prefix[nextCode] = oldCode
+                suffix[nextCode] = first
+                nextCode++
+                if (nextCode == (1 shl codeSize) && codeSize < 12) {
+                    codeSize++
+                    codeMask = (1 shl codeSize) - 1
+                }
+            }
+            oldCode = inCode
+            while (top > 0 && outPos < expectedPixels) {
+                out[outPos++] = stack[--top]
+            }
+        }
+        return out
+    }
+
+    private fun readShortLE(b: ByteArray, offset: Int): Int =
+        (b[offset].toInt() and 0xFF) or ((b[offset + 1].toInt() and 0xFF) shl 8)
+}

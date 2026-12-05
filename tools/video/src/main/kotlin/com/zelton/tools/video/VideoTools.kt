@@ -1,0 +1,455 @@
+package com.zelton.tools.video
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import com.zelton.core.io.SafFileHelper
+import com.zelton.domain.model.GeneratedFile
+import com.zelton.domain.model.StatItem
+import com.zelton.domain.model.ToolCategory
+import com.zelton.domain.model.ToolDefinition
+import com.zelton.domain.model.ToolExecutionRequest
+import com.zelton.domain.model.ToolExecutionResult
+import com.zelton.domain.model.ToolInputType
+import com.zelton.domain.model.ToolOption
+import com.zelton.domain.model.ToolOutputType
+import com.zelton.domain.model.ZeltonTool
+import com.zelton.tools.image.ImageEngine
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoMap
+import dagger.multibindings.IntoSet
+import dagger.multibindings.StringKey
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+object VideoDescriptors {
+    val compress = ToolDefinition(
+        id = "video_compress",
+        name = "Video Compressor",
+        shortDescription = "Downscale and re-encode video using Media3 Transformer",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "compress", "resize", "mp4"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.VIDEO,
+        popularRank = 16,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        options = listOf(
+            ToolOption.SelectOption("height", "Target Resolution", listOf("480p", "720p", "1080p"), "720p")
+        ),
+        actionLabel = "Compress Video"
+    )
+
+    val trim = ToolDefinition(
+        id = "video_trim",
+        name = "Video Trimmer",
+        shortDescription = "Trim video clips between start and end seconds locally",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "trim", "cut"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.VIDEO,
+        popularRank = 21,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        options = listOf(
+            ToolOption.TextOption("startSec", "Start (seconds)", "0", "0"),
+            ToolOption.TextOption("endSec", "End (seconds)", "10", "10")
+        ),
+        actionLabel = "Trim Video"
+    )
+
+    val convert = ToolDefinition(
+        id = "video_convert",
+        name = "Video Converter",
+        shortDescription = "Transcode video to standard MP4 (H.264 / H.265)",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "convert", "mp4", "h264", "hevc"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.VIDEO,
+        popularRank = 27,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm", "3gp"),
+        options = listOf(
+            ToolOption.SelectOption("codec", "Video Codec", listOf("H.264 (Compatible)", "H.265 (HEVC)"), "H.264 (Compatible)")
+        ),
+        actionLabel = "Convert Video"
+    )
+
+    val metadata = ToolDefinition(
+        id = "video_metadata",
+        name = "Video Metadata Viewer",
+        shortDescription = "Inspect resolution, duration, bitrate, rotation and tracks",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "metadata", "info"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 25,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        actionLabel = "Inspect Video"
+    )
+
+    val thumbnail = ToolDefinition(
+        id = "video_thumbnail",
+        name = "Video Thumbnail Extractor",
+        shortDescription = "Extract high-resolution PNG frames from any video timestamp",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "thumbnail", "frame", "screenshot"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 24,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        options = listOf(
+            ToolOption.SliderOption("count", "Frames to Extract", 1f, 8f, 1f, 4f)
+        ),
+        actionLabel = "Extract Thumbnails"
+    )
+
+    val videoToGif = ToolDefinition(
+        id = "video_to_gif",
+        name = "GIF Creator",
+        shortDescription = "Create an animated GIF from a video clip or multiple images",
+        category = ToolCategory.VIDEO,
+        tags = listOf("gif", "video", "animated"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 20,
+        supportedExtensions = listOf("mp4", "mov", "webm"),
+        options = listOf(
+            ToolOption.TextOption("startSec", "Start (sec)", "0", "0"),
+            ToolOption.SliderOption("durationSec", "Duration (sec)", 1f, 8f, 1f, 3f, " s"),
+            ToolOption.SliderOption("fps", "FPS", 4f, 12f, 1f, 8f, " fps")
+        ),
+        actionLabel = "Create GIF"
+    )
+
+    val gifFrames = ToolDefinition(
+        id = "gif_frames",
+        name = "GIF Frame Extractor",
+        shortDescription = "Decode an animated GIF into individual PNG frames",
+        category = ToolCategory.VIDEO,
+        tags = listOf("gif", "frames", "extract", "png"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 35,
+        supportedExtensions = listOf("gif"),
+        actionLabel = "Extract GIF Frames"
+    )
+
+    val all = listOf(compress, trim, convert, metadata, thumbnail, videoToGif, gifFrames)
+}
+
+@OptIn(UnstableApi::class)
+suspend fun runMedia3VideoExport(
+    context: Context,
+    editedMediaItem: EditedMediaItem,
+    outputFile: File,
+    videoMimeType: String? = null
+) {
+    suspendCancellableCoroutine { cont ->
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.post {
+            val builder = Transformer.Builder(context)
+            if (videoMimeType != null) {
+                builder.setVideoMimeType(videoMimeType)
+            }
+            val transformer = builder.addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+
+                override fun onError(
+                    composition: Composition,
+                    exportResult: ExportResult,
+                    exportException: ExportException
+                ) {
+                    if (cont.isActive) cont.resumeWithException(exportException)
+                }
+            }).build()
+            transformer.start(editedMediaItem, outputFile.absolutePath)
+            cont.invokeOnCancellation { mainHandler.post { transformer.cancel() } }
+        }
+    }
+}
+
+class VideoCompressTool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.compress
+
+    @OptIn(UnstableApi::class)
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val targetHeight = when (request.optionString("height", "720p")) {
+            "480p" -> 480
+            "1080p" -> 1080
+            else -> 720
+        }
+        val origSize = saf.inspectUri(uri).sizeBytes
+        val outFile = saf.createOutputFile("compressed_${targetHeight}p.mp4")
+        val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri)))
+            .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(targetHeight))))
+            .build()
+        return try {
+            onProgress(0.3f, "Compressing to ${targetHeight}p…")
+            runMedia3VideoExport(context, edited, outFile, MimeTypes.VIDEO_H264)
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "video/mp4", outFile.length())),
+                stats = listOf(
+                    StatItem("Original", SafFileHelper.formatBytes(origSize)),
+                    StatItem("Output", SafFileHelper.formatBytes(outFile.length()))
+                ),
+                message = "Compressed to ${targetHeight}p MP4"
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Video compression failed: ${e.message}")
+        }
+    }
+}
+
+class VideoTrimTool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.trim
+
+    @OptIn(UnstableApi::class)
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val startMs = ((request.optionString("startSec", "0").toDoubleOrNull() ?: 0.0) * 1000).toLong().coerceAtLeast(0L)
+        val endMs = ((request.optionString("endSec", "10").toDoubleOrNull() ?: 10.0) * 1000).toLong()
+        if (endMs <= startMs) return ToolExecutionResult.Error("End time must be after start time")
+        val outFile = saf.createOutputFile("trimmed_video.mp4")
+        val item = MediaItem.Builder()
+            .setUri(Uri.parse(uri))
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(startMs)
+                    .setEndPositionMs(endMs)
+                    .build()
+            )
+            .build()
+        val edited = EditedMediaItem.Builder(item).build()
+        return try {
+            onProgress(0.35f, "Trimming video…")
+            runMedia3VideoExport(context, edited, outFile)
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "video/mp4", outFile.length())),
+                stats = listOf(StatItem("Duration", "${(endMs - startMs) / 1000.0}s")),
+                message = "Video trimmed"
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Trim failed: ${e.message}")
+        }
+    }
+}
+
+class VideoConvertTool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.convert
+
+    @OptIn(UnstableApi::class)
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val codecChoice = request.optionString("codec", "H.264 (Compatible)")
+        val mime = if (codecChoice.contains("265")) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264
+        val outFile = saf.createOutputFile("converted.mp4")
+        val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri))).build()
+        return try {
+            onProgress(0.35f, "Transcoding video…")
+            runMedia3VideoExport(context, edited, outFile, mime)
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "video/mp4", outFile.length())),
+                message = "Converted to MP4 ($codecChoice)"
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Conversion failed: ${e.message}")
+        }
+    }
+}
+
+class VideoMetadataTool @Inject constructor(
+    @ApplicationContext private val context: Context
+) : ZeltonTool {
+    override val definition = VideoDescriptors.metadata
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(context, Uri.parse(uri))
+            val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) ?: "-"
+            val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: "-"
+            val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
+            val rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) ?: "0"
+            val mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: "-"
+            val hasAudio = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) ?: "-"
+            val durStr = String.format(Locale.US, "%.2f s", durMs / 1000.0)
+            val report = buildString {
+                appendLine("Resolution: ${w}×${h}")
+                appendLine("Duration: $durStr")
+                appendLine("MIME: $mime")
+                appendLine("Bitrate: ${bitrate?.let { "${it / 1000} kbps" } ?: "-"}")
+                appendLine("Rotation: ${rot}°")
+                append("Has Audio: $hasAudio")
+            }
+            ToolExecutionResult.TextOutput(
+                text = report,
+                stats = listOf(StatItem("Resolution", "${w}×${h}"), StatItem("Duration", durStr))
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Cannot read video metadata: ${e.message}")
+        } finally {
+            mmr.release()
+        }
+    }
+}
+
+class VideoThumbnailTool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.thumbnail
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val count = request.optionInt("count", 4).coerceIn(1, 12)
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(context, Uri.parse(uri))
+            val durMs = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 1000L).coerceAtLeast(100L)
+            val files = mutableListOf<GeneratedFile>()
+            for (i in 0 until count) {
+                onProgress((i + 1f) / count, "Extracting frame ${i + 1}/$count…")
+                val timeUs = ((durMs * (i + 0.5)) / count * 1000.0).toLong()
+                val frame = mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) {
+                    files.add(ImageEngine.saveBitmap(saf, frame, "thumb_${i + 1}", "PNG", 100))
+                    frame.recycle()
+                }
+            }
+            if (files.isEmpty()) ToolExecutionResult.Error("Could not decode any video frames")
+            else ToolExecutionResult.FileOutput(files, message = "Extracted ${files.size} frame(s)")
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Thumbnail extraction failed: ${e.message}")
+        } finally {
+            mmr.release()
+        }
+    }
+}
+
+class VideoToGifTool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.videoToGif
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
+        val startSec = (request.optionString("startSec", "0").toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+        val durationSec = request.optionInt("durationSec", 3).coerceIn(1, 8)
+        val fps = request.optionInt("fps", 8).coerceIn(2, 15)
+        val mmr = MediaMetadataRetriever()
+        val frames = mutableListOf<Bitmap>()
+        return try {
+            mmr.setDataSource(context, Uri.parse(uri))
+            val totalFrames = (durationSec * fps).coerceAtMost(48)
+            val stepUs = (1_000_000L / fps)
+            val startUs = (startSec * 1_000_000.0).toLong()
+            for (i in 0 until totalFrames) {
+                onProgress((i + 1f) / totalFrames, "Sampling frame ${i + 1}/$totalFrames…")
+                val raw = mmr.getFrameAtTime(startUs + i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                if (raw != null) {
+                    val targetW = 360
+                    val targetH = ((targetW.toDouble() / raw.width) * raw.height).toInt().coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
+                    if (scaled !== raw) raw.recycle()
+                    frames.add(scaled)
+                }
+            }
+            if (frames.isEmpty()) return ToolExecutionResult.Error("No frames decoded from video")
+            val out = saf.createOutputFile("animated.gif")
+            out.outputStream().use { GifCodec.encodeAnimatedGif(frames, 100 / fps, it) }
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(out.absolutePath, out.name, "image/gif", out.length())),
+                stats = listOf(StatItem("Frames", frames.size.toString())),
+                message = "Created animated GIF"
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("GIF creation failed: ${e.message}")
+        } finally {
+            frames.forEach { it.recycle() }
+            mmr.release()
+        }
+    }
+}
+
+class GifFrameExtractorTool @Inject constructor(
+    private val saf: SafFileHelper
+) : ZeltonTool {
+    override val definition = VideoDescriptors.gifFrames
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a GIF file")
+        val bytes = saf.readBytes(uri, maxBytes = 24L * 1024L * 1024L)
+        val frames = try {
+            GifCodec.decodeGifFrames(bytes)
+        } catch (e: Exception) {
+            return ToolExecutionResult.Error("GIF decode error: ${e.message}")
+        }
+        if (frames.isEmpty()) return ToolExecutionResult.Error("No frames found in GIF")
+        val outFiles = frames.mapIndexed { idx, bmp ->
+            val f = ImageEngine.saveBitmap(saf, bmp, "gif_frame_${idx + 1}", "PNG", 100)
+            bmp.recycle()
+            f
+        }
+        return ToolExecutionResult.FileOutput(
+            files = outFiles,
+            stats = listOf(StatItem("Frames", outFiles.size.toString())),
+            message = "Extracted ${outFiles.size} GIF frame(s)"
+        )
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class VideoToolsBindModule {
+    @Binds @IntoMap @StringKey("video_compress") abstract fun b1(t: VideoCompressTool): ZeltonTool
+    @Binds @IntoMap @StringKey("video_trim") abstract fun b2(t: VideoTrimTool): ZeltonTool
+    @Binds @IntoMap @StringKey("video_convert") abstract fun b3(t: VideoConvertTool): ZeltonTool
+    @Binds @IntoMap @StringKey("video_metadata") abstract fun b4(t: VideoMetadataTool): ZeltonTool
+    @Binds @IntoMap @StringKey("video_thumbnail") abstract fun b5(t: VideoThumbnailTool): ZeltonTool
+    @Binds @IntoMap @StringKey("video_to_gif") abstract fun b6(t: VideoToGifTool): ZeltonTool
+    @Binds @IntoMap @StringKey("gif_frames") abstract fun b7(t: GifFrameExtractorTool): ZeltonTool
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object VideoDescriptorsModule {
+    @Provides @IntoSet fun d1(): ToolDefinition = VideoDescriptors.compress
+    @Provides @IntoSet fun d2(): ToolDefinition = VideoDescriptors.trim
+    @Provides @IntoSet fun d3(): ToolDefinition = VideoDescriptors.convert
+    @Provides @IntoSet fun d4(): ToolDefinition = VideoDescriptors.metadata
+    @Provides @IntoSet fun d5(): ToolDefinition = VideoDescriptors.thumbnail
+    @Provides @IntoSet fun d6(): ToolDefinition = VideoDescriptors.videoToGif
+    @Provides @IntoSet fun d7(): ToolDefinition = VideoDescriptors.gifFrames
+}
