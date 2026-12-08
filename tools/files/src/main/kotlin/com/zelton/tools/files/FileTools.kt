@@ -19,6 +19,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -60,51 +61,138 @@ object FileDescriptors {
 
 class ZipArchiveTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = FileDescriptors.zipTool
+
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         if (request.inputUris.isEmpty()) return ToolExecutionResult.Error("Select one or more files")
         val mode = request.optionString("mode", "Create ZIP")
         return if (mode == "Extract ZIP") {
             val uri = request.inputUris.first()
+            val extractedFiles = mutableListOf<File>()
             val extracted = mutableListOf<GeneratedFile>()
-            saf.openInputStream(uri)?.use { stream ->
-                ZipInputStream(stream).use { zis ->
-                    var entry = zis.nextEntry
-                    while (entry != null) {
-                        if (!entry.isDirectory) {
-                            // Guard against zip slip traversal
-                            val safeName = File(entry.name).name.ifBlank { "entry_${extracted.size}" }
-                            val out = saf.createOutputFile(safeName)
-                            out.outputStream().use { fos -> zis.copyTo(fos) }
-                            extracted.add(GeneratedFile(out.absolutePath, out.name, "application/octet-stream", out.length()))
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                    }
-                }
-            } ?: return ToolExecutionResult.Error("Cannot open ZIP file")
-            if (extracted.isEmpty()) ToolExecutionResult.Error("ZIP archive contained no files")
-            else ToolExecutionResult.FileOutput(extracted, stats = listOf(StatItem("Extracted", extracted.size.toString())), message = "Extracted ${extracted.size} file(s)")
-        } else {
-            val outZip = saf.createOutputFile("zelton_archive.zip")
             val usedNames = HashSet<String>()
-            ZipOutputStream(outZip.outputStream()).use { zos ->
-                request.inputUris.forEachIndexed { idx, uri ->
-                    val meta = saf.inspectUri(uri)
-                    var entryName = meta.displayName
-                    if (!usedNames.add(entryName)) {
-                        entryName = "${idx + 1}_$entryName"
-                    }
-                    zos.putNextEntry(ZipEntry(entryName))
-                    saf.openInputStream(uri)?.use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
+            fun cleanupExtracted() {
+                extractedFiles.forEach { it.delete() }
             }
-            ToolExecutionResult.FileOutput(
-                files = listOf(GeneratedFile(outZip.absolutePath, outZip.name, "application/zip", outZip.length())),
-                stats = listOf(StatItem("Files", request.inputUris.size.toString()), StatItem("Archive Size", SafFileHelper.formatBytes(outZip.length()))),
-                message = "Created ZIP with ${request.inputUris.size} file(s)"
-            )
+            try {
+                val stream = saf.openInputStream(uri)
+                    ?: return ToolExecutionResult.Error("Cannot open ZIP file")
+                stream.use { input ->
+                    ZipInputStream(input).use { zis ->
+                        var entryCount = 0
+                        var totalBytes = 0L
+                        val buf = ByteArray(8192)
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            if (!entry.isDirectory) {
+                                entryCount++
+                                if (entryCount > MAX_ZIP_ENTRIES) {
+                                    throw IllegalArgumentException("ZIP exceeds maximum entry limit ($MAX_ZIP_ENTRIES)")
+                                }
+                                // Guard against zip slip traversal and duplicate filenames
+                                val rawName = entry.name.replace('\\', '/')
+                                val baseName = File(rawName).name.ifBlank { "entry_$entryCount" }
+                                var uniqueName = baseName
+                                var dupIdx = 1
+                                while (!usedNames.add(uniqueName)) {
+                                    uniqueName = "${dupIdx++}_$baseName"
+                                }
+                                var out = saf.createOutputFile(uniqueName)
+                                var fsIdx = 1
+                                while (out.exists()) {
+                                    out = saf.createOutputFile("${fsIdx++}_$uniqueName")
+                                }
+                                extractedFiles.add(out)
+
+                                var entryBytes = 0L
+                                out.outputStream().use { fos ->
+                                    while (true) {
+                                        val read = zis.read(buf)
+                                        if (read <= 0) break
+                                        entryBytes += read
+                                        if (entryBytes > MAX_ENTRY_BYTES) {
+                                            throw IllegalArgumentException("ZIP entry '$baseName' exceeds maximum size of 32 MB")
+                                        }
+                                        totalBytes += read
+                                        if (totalBytes > MAX_TOTAL_EXTRACTED_BYTES) {
+                                            throw IllegalArgumentException("ZIP total extracted size exceeds maximum of 128 MB")
+                                        }
+                                        fos.write(buf, 0, read)
+                                    }
+                                }
+                                extracted.add(
+                                    GeneratedFile(out.absolutePath, out.name, "application/octet-stream", out.length())
+                                )
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                if (extracted.isEmpty()) {
+                    cleanupExtracted()
+                    ToolExecutionResult.Error("ZIP archive contained no files")
+                } else {
+                    ToolExecutionResult.FileOutput(
+                        files = extracted,
+                        stats = listOf(StatItem("Extracted", extracted.size.toString())),
+                        message = "Extracted ${extracted.size} file(s)"
+                    )
+                }
+            } catch (ce: CancellationException) {
+                cleanupExtracted()
+                throw ce
+            } catch (e: Exception) {
+                cleanupExtracted()
+                ToolExecutionResult.Error("ZIP extraction failed: ${e.message}")
+            }
+        } else {
+            var outZip = saf.createOutputFile("zelton_archive.zip")
+            var fsIdx = 1
+            while (outZip.exists()) {
+                outZip = saf.createOutputFile("${fsIdx++}_zelton_archive.zip")
+            }
+            val usedNames = HashSet<String>()
+            try {
+                ZipOutputStream(outZip.outputStream()).use { zos ->
+                    request.inputUris.forEachIndexed { idx, uri ->
+                        val meta = saf.inspectUri(uri)
+                        val baseName = meta.displayName.ifBlank { "file_${idx + 1}" }
+                        var entryName = baseName
+                        var dupIdx = 1
+                        while (!usedNames.add(entryName)) {
+                            entryName = "${dupIdx++}_$baseName"
+                        }
+                        val inputStream = saf.openInputStream(uri)
+                            ?: throw IllegalStateException("Cannot open input file")
+                        inputStream.use {
+                            zos.putNextEntry(ZipEntry(entryName))
+                            it.copyTo(zos)
+                            zos.closeEntry()
+                        }
+                    }
+                }
+                ToolExecutionResult.FileOutput(
+                    files = listOf(GeneratedFile(outZip.absolutePath, outZip.name, "application/zip", outZip.length())),
+                    stats = listOf(
+                        StatItem("Files", request.inputUris.size.toString()),
+                        StatItem("Archive Size", SafFileHelper.formatBytes(outZip.length()))
+                    ),
+                    message = "Created ZIP with ${request.inputUris.size} file(s)"
+                )
+            } catch (ce: CancellationException) {
+                outZip.delete()
+                throw ce
+            } catch (e: Exception) {
+                outZip.delete()
+                ToolExecutionResult.Error("ZIP creation failed: ${e.message}")
+            }
         }
+    }
+
+    companion object {
+        const val MAX_ZIP_ENTRIES = 500
+        const val MAX_ENTRY_BYTES = 32L * 1024L * 1024L
+        const val MAX_TOTAL_EXTRACTED_BYTES = 128L * 1024L * 1024L
     }
 }
 
@@ -112,34 +200,42 @@ class FileInspectorTool @Inject constructor(private val saf: SafFileHelper) : Ze
     override val definition = FileDescriptors.inspector
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a file to inspect")
-        val meta = saf.inspectUri(uri)
-        val md5 = MessageDigest.getInstance("MD5")
-        val sha256 = MessageDigest.getInstance("SHA-256")
-        var countedBytes = 0L
-        saf.openInputStream(uri)?.use { stream ->
-            val buf = ByteArray(8192)
-            while (true) {
-                val read = stream.read(buf)
-                if (read <= 0) break
-                countedBytes += read
-                md5.update(buf, 0, read)
-                sha256.update(buf, 0, read)
+        return try {
+            val meta = saf.inspectUri(uri)
+            val md5 = MessageDigest.getInstance("MD5")
+            val sha256 = MessageDigest.getInstance("SHA-256")
+            var countedBytes = 0L
+            val stream = saf.openInputStream(uri)
+                ?: return ToolExecutionResult.Error("Cannot read selected file")
+            stream.use { s ->
+                val buf = ByteArray(8192)
+                while (true) {
+                    val read = s.read(buf)
+                    if (read <= 0) break
+                    countedBytes += read
+                    md5.update(buf, 0, read)
+                    sha256.update(buf, 0, read)
+                }
             }
-        } ?: return ToolExecutionResult.Error("Cannot read selected file")
-        val md5Hex = md5.digest().joinToString("") { "%02x".format(it) }
-        val shaHex = sha256.digest().joinToString("") { "%02x".format(it) }
-        val report = buildString {
-            appendLine("Name: ${meta.displayName}")
-            appendLine("Extension: ${meta.extension.ifBlank { "-" }}")
-            appendLine("MIME: ${meta.mimeType}")
-            appendLine("Size: ${SafFileHelper.formatBytes(countedBytes)} ($countedBytes bytes)")
-            appendLine("MD5: $md5Hex")
-            append("SHA-256: $shaHex")
+            val md5Hex = md5.digest().joinToString("") { "%02x".format(it) }
+            val shaHex = sha256.digest().joinToString("") { "%02x".format(it) }
+            val report = buildString {
+                appendLine("Name: ${meta.displayName}")
+                appendLine("Extension: ${meta.extension.ifBlank { "-" }}")
+                appendLine("MIME: ${meta.mimeType}")
+                appendLine("Size: ${SafFileHelper.formatBytes(countedBytes)} ($countedBytes bytes)")
+                appendLine("MD5: $md5Hex")
+                append("SHA-256: $shaHex")
+            }
+            ToolExecutionResult.TextOutput(
+                text = report,
+                stats = listOf(StatItem("Size", SafFileHelper.formatBytes(countedBytes)), StatItem("MIME", meta.mimeType))
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Cannot inspect file: ${e.message}")
         }
-        return ToolExecutionResult.TextOutput(
-            text = report,
-            stats = listOf(StatItem("Size", SafFileHelper.formatBytes(countedBytes)), StatItem("MIME", meta.mimeType))
-        )
     }
 }
 

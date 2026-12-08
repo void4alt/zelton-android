@@ -1,5 +1,15 @@
 package com.zelton.tools.utilities
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.zelton.core.io.SafFileHelper
+import com.zelton.core.math.MathExpressionEvaluator
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
 import com.zelton.domain.model.ToolDefinition
@@ -17,6 +27,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
@@ -24,12 +35,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.security.SecureRandom
+import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.Period
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlin.math.roundToLong
 
 object UtilityDescriptors {
     val unit = ToolDefinition(
@@ -201,8 +214,8 @@ object UtilityDescriptors {
 class UnitConverterTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.unit
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val value = request.textInput.trim().toDoubleOrNull()
-            ?: return ToolExecutionResult.Error("Enter a numeric value")
+        val value = request.textInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            ?: return ToolExecutionResult.Error("Enter a valid finite numeric value")
         val cat = request.optionString("category", "Length (m/km/mi/ft)")
         val from = request.optionString("fromUnit", "Base (m/kg/kmh/MB)")
         val report = when {
@@ -269,7 +282,7 @@ class UnitConverterTool @Inject constructor() : ZeltonTool {
 
     private fun formatConversions(vararg pairs: Pair<String, Double>): String =
         pairs.joinToString("\n") { (label, v) ->
-            val fmt = String.format(Locale.US, "%.6f", v).trimEnd('0').trimEnd('.')
+            val fmt = if (!v.isFinite()) "overflow" else String.format(Locale.US, "%.6f", v).trimEnd('0').trimEnd('.')
             "$label: $fmt"
         }
 }
@@ -277,16 +290,21 @@ class UnitConverterTool @Inject constructor() : ZeltonTool {
 class TemperatureConverterTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.temperature
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val v = request.textInput.trim().toDoubleOrNull()
-            ?: return ToolExecutionResult.Error("Enter a numeric temperature")
+        val v = request.textInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            ?: return ToolExecutionResult.Error("Enter a valid finite numeric temperature")
         val scale = request.optionString("scale", "Celsius (°C)")
-        val c = when {
+        val cRaw = when {
             scale.startsWith("Fahrenheit") -> (v - 32.0) * 5.0 / 9.0
             scale.startsWith("Kelvin") -> v - 273.15
             else -> v
         }
+        val kRaw = cRaw + 273.15
+        if (!kRaw.isFinite() || kRaw < -1e-6) {
+            return ToolExecutionResult.Error("Temperature cannot be below absolute zero (0 K / -273.15 °C)")
+        }
+        val k = if (kRaw < 0.0) 0.0 else kRaw
+        val c = k - 273.15
         val f = c * 9.0 / 5.0 + 32.0
-        val k = c + 273.15
         return ToolExecutionResult.TextOutput(
             text = "Celsius: ${fmt(c)} °C\nFahrenheit: ${fmt(f)} °F\nKelvin: ${fmt(k)} K",
             stats = listOf(StatItem("°C", fmt(c)), StatItem("°F", fmt(f)), StatItem("K", fmt(k)))
@@ -306,29 +324,42 @@ class CurrencyConverterTool @Inject constructor() : ZeltonTool {
     }
 
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val amount = request.textInput.trim().toDoubleOrNull()
-            ?: return ToolExecutionResult.Error("Enter a numeric amount")
+        val amount = request.textInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            ?: return ToolExecutionResult.Error("Enter a valid finite numeric amount")
         val from = request.optionString("from", "USD")
         val to = request.optionString("to", "INR")
-        val manual = request.optionString("customRate", "").trim().toDoubleOrNull()
+        val customRateRaw = request.optionString("customRate", "").trim()
+        val manual = if (customRateRaw.isEmpty()) {
+            null
+        } else {
+            customRateRaw.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                ?: return ToolExecutionResult.Error("Enter a valid positive manual exchange rate")
+        }
         val live = request.optionBoolean("sendLive", false)
 
         var sourceLabel = "Offline reference rate"
         val rate = when {
-            manual != null && manual > 0.0 -> {
+            manual != null -> {
                 sourceLabel = "Manual rate"
                 manual
             }
             live -> {
-                val fetched = runCatching {
+                val fetched = try {
                     val req = Request.Builder().url("https://open.er-api.com/v6/latest/$from").build()
                     client.newCall(req).execute().use { resp ->
-                        val body = resp.body?.string().orEmpty()
-                        val root = Json.parseToJsonElement(body).jsonObject
-                        root["rates"]?.jsonObject?.get(to)?.jsonPrimitive?.doubleOrNull
+                        if (!resp.isSuccessful) null
+                        else {
+                            val body = resp.body?.string().orEmpty()
+                            val root = Json.parseToJsonElement(body).jsonObject
+                            root["rates"]?.jsonObject?.get(to)?.jsonPrimitive?.doubleOrNull
+                        }
                     }
-                }.getOrNull()
-                if (fetched != null) {
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    null
+                }
+                if (fetched != null && fetched.isFinite() && fetched > 0.0) {
                     sourceLabel = "Live FX sync"
                     fetched
                 } else {
@@ -342,6 +373,9 @@ class CurrencyConverterTool @Inject constructor() : ZeltonTool {
             }
         }
         val converted = amount * rate
+        if (!converted.isFinite()) {
+            return ToolExecutionResult.Error("Converted amount overflows numeric bounds")
+        }
         return ToolExecutionResult.TextOutput(
             text = "${String.format(Locale.US, "%.2f", amount)} $from = ${String.format(Locale.US, "%.2f", converted)} $to\nRate: 1 $from = ${String.format(Locale.US, "%.4f", rate)} $to\nSource: $sourceLabel",
             stats = listOf(StatItem("Result", "${String.format(Locale.US, "%.2f", converted)} $to"), StatItem("Source", sourceLabel))
@@ -352,17 +386,22 @@ class CurrencyConverterTool @Inject constructor() : ZeltonTool {
 class PercentageCalculatorTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.percentage
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val a = request.optionString("a", "20").toDoubleOrNull() ?: return ToolExecutionResult.Error("Enter valid Value A")
-        val b = request.optionString("b", "250").toDoubleOrNull() ?: return ToolExecutionResult.Error("Enter valid Value B")
+        val a = request.optionString("a", "20").trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            ?: return ToolExecutionResult.Error("Enter valid Value A")
+        val b = request.optionString("b", "250").trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            ?: return ToolExecutionResult.Error("Enter valid Value B")
         val pctOf = (a / 100.0) * b
-        val isWhatPct = if (b != 0.0) (a / b) * 100.0 else Double.NaN
-        val pctChange = if (a != 0.0) ((b - a) / a) * 100.0 else Double.NaN
+        if (!pctOf.isFinite() || !(b - pctOf).isFinite() || !(b + pctOf).isFinite()) {
+            return ToolExecutionResult.Error("Percentage result overflows numeric bounds")
+        }
+        val isWhatPct = if (b != 0.0) ((a / b) * 100.0).takeIf { it.isFinite() } else null
+        val pctChange = if (a != 0.0) (((b - a) / a) * 100.0).takeIf { it.isFinite() } else null
         val aStr = fmt(a)
         val bStr = fmt(b)
         val out = buildString {
             appendLine("$aStr% of $bStr = ${fmt(pctOf)}")
-            appendLine("$aStr is ${if (isWhatPct.isNaN()) "undefined" else "${fmt(isWhatPct)}%"} of $bStr")
-            appendLine("% change ($aStr → $bStr) = ${if (pctChange.isNaN()) "undefined" else "${fmt(pctChange)}%"}")
+            appendLine("$aStr is ${if (isWhatPct == null) "undefined" else "${fmt(isWhatPct)}%"} of $bStr")
+            appendLine("% change ($aStr → $bStr) = ${if (pctChange == null) "undefined" else "${fmt(pctChange)}%"}")
             append("$bStr minus $aStr% = ${fmt(b - pctOf)} | plus $aStr% = ${fmt(b + pctOf)}")
         }
         return ToolExecutionResult.TextOutput(out, stats = listOf(StatItem("$aStr% of $bStr", fmt(pctOf))))
@@ -401,9 +440,21 @@ class DateCalculatorTool @Inject constructor() : ZeltonTool {
         val d2 = runCatching { LocalDate.parse(request.optionString("endDate", "").trim()) }.getOrElse {
             return ToolExecutionResult.Error("Enter valid second date as YYYY-MM-DD")
         }
-        val offset = request.optionString("offsetDays", "0").toLongOrNull() ?: 0L
-        val daysBetween = ChronoUnit.DAYS.between(d1, d2)
-        val shifted = d1.plusDays(offset)
+        val offsetRaw = request.optionString("offsetDays", "0").trim()
+        val offset = if (offsetRaw.isEmpty()) 0L else offsetRaw.toLongOrNull()
+            ?: return ToolExecutionResult.Error("Enter a valid integer number of offset days")
+        val daysBetween = try {
+            ChronoUnit.DAYS.between(d1, d2)
+        } catch (_: Exception) {
+            return ToolExecutionResult.Error("Date difference is out of supported bounds")
+        }
+        val shifted = try {
+            d1.plusDays(offset)
+        } catch (_: DateTimeException) {
+            return ToolExecutionResult.Error("Resulting date is out of supported bounds")
+        } catch (_: ArithmeticException) {
+            return ToolExecutionResult.Error("Offset days value is out of supported bounds")
+        }
         val out = buildString {
             appendLine("Difference ($d1 → $d2): $daysBetween days (${kotlin.math.abs(daysBetween) / 7} weeks)")
             append("$d1 + ($offset days) = $shifted (${shifted.dayOfWeek})")
@@ -415,22 +466,40 @@ class DateCalculatorTool @Inject constructor() : ZeltonTool {
 class RandomNumberGeneratorTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.rng
     private val rng = SecureRandom()
+
+    private fun nextUnbiasedInt(minVal: Int, maxVal: Int): Int {
+        val span = maxVal.toLong() - minVal.toLong() + 1L
+        if (span <= Int.MAX_VALUE.toLong()) {
+            return (minVal.toLong() + rng.nextInt(span.toInt()).toLong()).toInt()
+        }
+        while (true) {
+            val u = rng.nextInt().toLong() and 0xFFFF_FFFFL
+            if (span == 0x1_0000_0000L) {
+                return (minVal.toLong() + u).toInt()
+            }
+            val limit = (0x1_0000_0000L / span) * span
+            if (u < limit) {
+                return (minVal.toLong() + (u % span)).toInt()
+            }
+        }
+    }
+
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val minVal = request.optionString("min", "1").toIntOrNull() ?: return ToolExecutionResult.Error("Invalid Min")
-        val maxVal = request.optionString("max", "100").toIntOrNull() ?: return ToolExecutionResult.Error("Invalid Max")
+        val minVal = request.optionString("min", "1").trim().toIntOrNull() ?: return ToolExecutionResult.Error("Invalid Min")
+        val maxVal = request.optionString("max", "100").trim().toIntOrNull() ?: return ToolExecutionResult.Error("Invalid Max")
         if (maxVal < minVal) return ToolExecutionResult.Error("Max must be >= Min")
         val count = request.optionInt("count", 5).coerceIn(1, 50)
         val unique = request.optionBoolean("unique", false)
-        val span = (maxVal.toLong() - minVal.toLong() + 1L)
+        val span = maxVal.toLong() - minVal.toLong() + 1L
         if (unique && count > span) return ToolExecutionResult.Error("Range too small for $count unique numbers")
         val nums = if (unique) {
             val picked = LinkedHashSet<Int>()
             while (picked.size < count) {
-                picked.add((minVal.toLong() + (rng.nextDouble() * span).toLong()).toInt())
+                picked.add(nextUnbiasedInt(minVal, maxVal))
             }
             picked.toList()
         } else {
-            (1..count).map { (minVal.toLong() + (rng.nextDouble() * span).toLong()).toInt() }
+            List(count) { nextUnbiasedInt(minVal, maxVal) }
         }
         return ToolExecutionResult.TextOutput(
             text = nums.joinToString("\n"),
@@ -439,22 +508,175 @@ class RandomNumberGeneratorTool @Inject constructor() : ZeltonTool {
     }
 }
 
-class InteractivePanelPlaceholderTool @Inject constructor() : ZeltonTool {
+class StopwatchTimerTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.stopwatchTimer
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult =
-        ToolExecutionResult.TextOutput("Interactive panel active")
+
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val minutesRaw = request.options["minutes"]?.trim()
+        val secondsRaw = request.options["seconds"]?.trim()
+        val textRaw = request.textInput.trim()
+
+        val hasMinutesOpt = !minutesRaw.isNullOrEmpty()
+        val hasSecondsOpt = !secondsRaw.isNullOrEmpty()
+
+        val minutes = if (hasMinutesOpt) {
+            minutesRaw!!.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: return ToolExecutionResult.Error("Enter valid non-negative minutes")
+        } else null
+
+        val seconds = if (hasSecondsOpt) {
+            secondsRaw!!.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: return ToolExecutionResult.Error("Enter valid non-negative seconds")
+        } else null
+
+        val totalSeconds = when {
+            textRaw.isNotEmpty() -> {
+                if (textRaw.contains(':')) {
+                    val parts = textRaw.split(':')
+                    if (parts.size != 2) {
+                        return ToolExecutionResult.Error("Enter duration as MM:SS or seconds")
+                    }
+                    val m = parts[0].trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                        ?: return ToolExecutionResult.Error("Invalid minutes in MM:SS")
+                    val s = parts[1].trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                        ?: return ToolExecutionResult.Error("Invalid seconds in MM:SS")
+                    m * 60.0 + s
+                } else {
+                    textRaw.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                        ?: return ToolExecutionResult.Error("Enter a valid non-negative duration in seconds")
+                }
+            }
+            minutes != null || seconds != null -> (minutes ?: 0.0) * 60.0 + (seconds ?: 0.0)
+            else -> 300.0
+        }
+
+        if (!totalSeconds.isFinite() || totalSeconds > 3_600_000.0) {
+            return ToolExecutionResult.Error("Timer duration is out of supported bounds")
+        }
+
+        val totalMs = (totalSeconds * 1000.0).roundToLong()
+        val formattedTimer = formatMillis(totalMs)
+        val wholeSec = totalMs / 1000L
+        val dispMin = wholeSec / 60L
+        val dispSec = wholeSec % 60L
+
+        return ToolExecutionResult.TextOutput(
+            text = "Countdown Timer: $formattedTimer (${dispMin}m ${dispSec}s)\nStopwatch Baseline: 00:00.0",
+            stats = listOf(
+                StatItem("Timer", formattedTimer),
+                StatItem("Stopwatch", "00:00.0")
+            )
+        )
+    }
+
+    private fun formatMillis(ms: Long): String {
+        val totalSec = ms / 1000L
+        val min = totalSec / 60L
+        val sec = totalSec % 60L
+        val tenths = (ms % 1000L) / 100L
+        return String.format(Locale.US, "%02d:%02d.%d", min, sec, tenths)
+    }
 }
 
-class CalculatorPlaceholderTool @Inject constructor() : ZeltonTool {
+class CalculatorTool @Inject constructor() : ZeltonTool {
     override val definition = UtilityDescriptors.calculator
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult =
-        ToolExecutionResult.TextOutput("Calculator panel active")
+
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val expr = request.textInput.trim()
+        if (expr.isEmpty()) {
+            return ToolExecutionResult.Error("Enter a math expression (e.g. 2 + 2 * 3, sqrt(16), sin(30))")
+        }
+        return when (val eval = MathExpressionEvaluator.evaluateDetailed(expr)) {
+            is MathExpressionEvaluator.EvalResult.Success -> ToolExecutionResult.TextOutput(
+                text = eval.formatted,
+                stats = listOf(
+                    StatItem("Expression", expr),
+                    StatItem("Result", eval.formatted)
+                )
+            )
+            is MathExpressionEvaluator.EvalResult.Failure -> ToolExecutionResult.Error(eval.reason)
+        }
+    }
 }
 
-class QrScannerPlaceholderTool @Inject constructor() : ZeltonTool {
+class QrScannerTool @Inject constructor(
+    private val saf: SafFileHelper
+) : ZeltonTool {
     override val definition = UtilityDescriptors.qrScanner
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult =
-        ToolExecutionResult.TextOutput("QR Scanner panel active")
+
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uri = request.inputUris.firstOrNull()
+            ?: return ToolExecutionResult.Error("Select an image or use the live camera scanner")
+        var bitmap: Bitmap? = null
+        val reader = MultiFormatReader()
+        return try {
+            val bytes = saf.readBytes(uri, maxBytes = 48L * 1024L * 1024L)
+            if (bytes.isEmpty()) {
+                return ToolExecutionResult.Error("Image file is empty (0 bytes)")
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return ToolExecutionResult.Error("Unsupported or corrupted image file")
+            }
+            val maxDim = 2048
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            var decoded: Bitmap? = null
+            var lastOom: OutOfMemoryError? = null
+            for (attempt in 0..1) {
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                try {
+                    decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    break
+                } catch (oom: OutOfMemoryError) {
+                    lastOom = oom
+                    sample *= 2
+                }
+            }
+            if (decoded == null && lastOom != null) {
+                return ToolExecutionResult.Error("Image is too large to decode into memory")
+            }
+            bitmap = decoded
+            val bmp = bitmap ?: return ToolExecutionResult.Error("Unable to decode image file")
+            if (bmp.width <= 0 || bmp.height <= 0) {
+                return ToolExecutionResult.Error("Unsupported or corrupted image file")
+            }
+
+            val width = bmp.width
+            val height = bmp.height
+            val pixels = IntArray(width * height)
+            bmp.getPixels(pixels, 0, width, 0, 0, width, height)
+            val source = RGBLuminanceSource(width, height, pixels)
+            val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
+            val hints = mapOf(
+                DecodeHintType.TRY_HARDER to true,
+                DecodeHintType.ALSO_INVERTED to true
+            )
+            val result = reader.decode(binaryBitmap, hints)
+            ToolExecutionResult.TextOutput(
+                text = result.text,
+                stats = listOf(
+                    StatItem("Format", result.barcodeFormat.name),
+                    StatItem("Length", "${result.text.length} chars")
+                )
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: ReaderException) {
+            ToolExecutionResult.Error("No QR code or barcode detected in image")
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("QR scan failed: ${e.message}")
+        } finally {
+            reader.reset()
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
 }
 
 @Module
@@ -466,9 +688,9 @@ abstract class UtilityToolsBindModule {
     @Binds @IntoMap @StringKey("util_percent") abstract fun b4(t: PercentageCalculatorTool): ZeltonTool
     @Binds @IntoMap @StringKey("util_age") abstract fun b5(t: AgeCalculatorTool): ZeltonTool
     @Binds @IntoMap @StringKey("util_date") abstract fun b6(t: DateCalculatorTool): ZeltonTool
-    @Binds @IntoMap @StringKey("util_stopwatch") abstract fun b7(t: InteractivePanelPlaceholderTool): ZeltonTool
-    @Binds @IntoMap @StringKey("util_calculator") abstract fun b8(t: CalculatorPlaceholderTool): ZeltonTool
-    @Binds @IntoMap @StringKey("util_qr_scan") abstract fun b9(t: QrScannerPlaceholderTool): ZeltonTool
+    @Binds @IntoMap @StringKey("util_stopwatch") abstract fun b7(t: StopwatchTimerTool): ZeltonTool
+    @Binds @IntoMap @StringKey("util_calculator") abstract fun b8(t: CalculatorTool): ZeltonTool
+    @Binds @IntoMap @StringKey("util_qr_scan") abstract fun b9(t: QrScannerTool): ZeltonTool
     @Binds @IntoMap @StringKey("util_rng") abstract fun b10(t: RandomNumberGeneratorTool): ZeltonTool
 }
 

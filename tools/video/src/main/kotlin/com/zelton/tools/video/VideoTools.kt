@@ -38,6 +38,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.util.Locale
@@ -168,25 +169,32 @@ suspend fun runMedia3VideoExport(
     suspendCancellableCoroutine { cont ->
         val mainHandler = Handler(Looper.getMainLooper())
         mainHandler.post {
-            val builder = Transformer.Builder(context)
-            if (videoMimeType != null) {
-                builder.setVideoMimeType(videoMimeType)
-            }
-            val transformer = builder.addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    if (cont.isActive) cont.resume(Unit)
+            if (!cont.isActive) return@post
+            try {
+                val builder = Transformer.Builder(context)
+                if (videoMimeType != null) {
+                    builder.setVideoMimeType(videoMimeType)
                 }
+                val transformer = builder.addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
 
-                override fun onError(
-                    composition: Composition,
-                    exportResult: ExportResult,
-                    exportException: ExportException
-                ) {
-                    if (cont.isActive) cont.resumeWithException(exportException)
-                }
-            }).build()
-            transformer.start(editedMediaItem, outputFile.absolutePath)
-            cont.invokeOnCancellation { mainHandler.post { transformer.cancel() } }
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        if (cont.isActive) cont.resumeWithException(exportException)
+                    }
+                }).build()
+                transformer.start(editedMediaItem, outputFile.absolutePath)
+                cont.invokeOnCancellation { mainHandler.post { runCatching { transformer.cancel() } } }
+            } catch (ce: CancellationException) {
+                if (cont.isActive) cont.cancel(ce)
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resumeWithException(t)
+            }
         }
     }
 }
@@ -205,12 +213,13 @@ class VideoCompressTool @Inject constructor(
             "1080p" -> 1080
             else -> 720
         }
-        val origSize = saf.inspectUri(uri).sizeBytes
-        val outFile = saf.createOutputFile("compressed_${targetHeight}p.mp4")
-        val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri)))
-            .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(targetHeight))))
-            .build()
+        var outFile: File? = null
         return try {
+            val origSize = saf.inspectUri(uri).sizeBytes
+            outFile = saf.createOutputFile("compressed_${targetHeight}p.mp4")
+            val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri)))
+                .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(targetHeight))))
+                .build()
             onProgress(0.3f, "Compressing to ${targetHeight}p…")
             runMedia3VideoExport(context, edited, outFile, MimeTypes.VIDEO_H264)
             ToolExecutionResult.FileOutput(
@@ -221,7 +230,11 @@ class VideoCompressTool @Inject constructor(
                 ),
                 message = "Compressed to ${targetHeight}p MP4"
             )
+        } catch (ce: CancellationException) {
+            outFile?.delete()
+            throw ce
         } catch (e: Exception) {
+            outFile?.delete()
             ToolExecutionResult.Error("Video compression failed: ${e.message}")
         }
     }
@@ -236,9 +249,22 @@ class VideoTrimTool @Inject constructor(
     @OptIn(UnstableApi::class)
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
-        val startMs = ((request.optionString("startSec", "0").toDoubleOrNull() ?: 0.0) * 1000).toLong().coerceAtLeast(0L)
-        val endMs = ((request.optionString("endSec", "10").toDoubleOrNull() ?: 10.0) * 1000).toLong()
+        val startSec = request.optionString("startSec", "0").trim().toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: return ToolExecutionResult.Error("Enter a valid non-negative start time in seconds")
+        val endSec = request.optionString("endSec", "10").trim().toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: return ToolExecutionResult.Error("Enter a valid non-negative end time in seconds")
+        if (endSec <= startSec) return ToolExecutionResult.Error("End time must be after start time")
+        val startMsD = startSec * 1000.0
+        val endMsD = endSec * 1000.0
+        if (!startMsD.isFinite() || !endMsD.isFinite() || endMsD > Long.MAX_VALUE.toDouble()) {
+            return ToolExecutionResult.Error("Time range is out of supported bounds")
+        }
+        val startMs = startMsD.toLong()
+        val endMs = endMsD.toLong()
         if (endMs <= startMs) return ToolExecutionResult.Error("End time must be after start time")
+
         val outFile = saf.createOutputFile("trimmed_video.mp4")
         val item = MediaItem.Builder()
             .setUri(Uri.parse(uri))
@@ -258,7 +284,11 @@ class VideoTrimTool @Inject constructor(
                 stats = listOf(StatItem("Duration", "${(endMs - startMs) / 1000.0}s")),
                 message = "Video trimmed"
             )
+        } catch (ce: CancellationException) {
+            outFile.delete()
+            throw ce
         } catch (e: Exception) {
+            outFile.delete()
             ToolExecutionResult.Error("Trim failed: ${e.message}")
         }
     }
@@ -284,7 +314,11 @@ class VideoConvertTool @Inject constructor(
                 files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "video/mp4", outFile.length())),
                 message = "Converted to MP4 ($codecChoice)"
             )
+        } catch (ce: CancellationException) {
+            outFile.delete()
+            throw ce
         } catch (e: Exception) {
+            outFile.delete()
             ToolExecutionResult.Error("Conversion failed: ${e.message}")
         }
     }
@@ -299,12 +333,19 @@ class VideoMetadataTool @Inject constructor(
         val mmr = MediaMetadataRetriever()
         return try {
             mmr.setDataSource(context, Uri.parse(uri))
-            val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) ?: "-"
-            val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: "-"
-            val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val rawW = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val rawH = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            val rawDur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            val rawMime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            if (rawW == null && rawH == null && rawDur == null && rawMime == null) {
+                return ToolExecutionResult.Error("Cannot read video metadata from file")
+            }
+            val w = rawW ?: "-"
+            val h = rawH ?: "-"
+            val durMs = rawDur?.toLongOrNull() ?: 0L
             val bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
             val rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) ?: "0"
-            val mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: "-"
+            val mime = rawMime ?: "-"
             val hasAudio = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) ?: "-"
             val durStr = String.format(Locale.US, "%.2f s", durMs / 1000.0)
             val report = buildString {
@@ -319,10 +360,12 @@ class VideoMetadataTool @Inject constructor(
                 text = report,
                 stats = listOf(StatItem("Resolution", "${w}×${h}"), StatItem("Duration", durStr))
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             ToolExecutionResult.Error("Cannot read video metadata: ${e.message}")
         } finally {
-            mmr.release()
+            runCatching { mmr.release() }
         }
     }
 }
@@ -336,25 +379,32 @@ class VideoThumbnailTool @Inject constructor(
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
         val count = request.optionInt("count", 4).coerceIn(1, 12)
         val mmr = MediaMetadataRetriever()
+        val files = mutableListOf<GeneratedFile>()
         return try {
             mmr.setDataSource(context, Uri.parse(uri))
             val durMs = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 1000L).coerceAtLeast(100L)
-            val files = mutableListOf<GeneratedFile>()
             for (i in 0 until count) {
                 onProgress((i + 1f) / count, "Extracting frame ${i + 1}/$count…")
                 val timeUs = ((durMs * (i + 0.5)) / count * 1000.0).toLong()
                 val frame = mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 if (frame != null) {
-                    files.add(ImageEngine.saveBitmap(saf, frame, "thumb_${i + 1}", "PNG", 100))
-                    frame.recycle()
+                    try {
+                        files.add(ImageEngine.saveBitmap(saf, frame, "thumb_${i + 1}", "PNG", 100))
+                    } finally {
+                        if (!frame.isRecycled) frame.recycle()
+                    }
                 }
             }
             if (files.isEmpty()) ToolExecutionResult.Error("Could not decode any video frames")
             else ToolExecutionResult.FileOutput(files, message = "Extracted ${files.size} frame(s)")
+        } catch (ce: CancellationException) {
+            files.forEach { File(it.filePath).delete() }
+            throw ce
         } catch (e: Exception) {
+            files.forEach { File(it.filePath).delete() }
             ToolExecutionResult.Error("Thumbnail extraction failed: ${e.message}")
         } finally {
-            mmr.release()
+            runCatching { mmr.release() }
         }
     }
 }
@@ -366,20 +416,31 @@ class VideoToGifTool @Inject constructor(
     override val definition = VideoDescriptors.videoToGif
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
-        val startSec = (request.optionString("startSec", "0").toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+        val startSec = request.optionString("startSec", "0").trim().toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: return ToolExecutionResult.Error("Enter a valid non-negative start time in seconds")
+        val startUsD = startSec * 1_000_000.0
+        if (!startUsD.isFinite() || startUsD > Long.MAX_VALUE.toDouble()) {
+            return ToolExecutionResult.Error("Start time is out of supported bounds")
+        }
         val durationSec = request.optionInt("durationSec", 3).coerceIn(1, 8)
         val fps = request.optionInt("fps", 8).coerceIn(2, 15)
         val mmr = MediaMetadataRetriever()
         val frames = mutableListOf<Bitmap>()
+        var out: File? = null
         return try {
             mmr.setDataSource(context, Uri.parse(uri))
             val totalFrames = (durationSec * fps).coerceAtMost(48)
-            val stepUs = (1_000_000L / fps)
-            val startUs = (startSec * 1_000_000.0).toLong()
+            val stepUs = 1_000_000L / fps
+            val startUs = startUsD.toLong()
             for (i in 0 until totalFrames) {
                 onProgress((i + 1f) / totalFrames, "Sampling frame ${i + 1}/$totalFrames…")
                 val raw = mmr.getFrameAtTime(startUs + i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
                 if (raw != null) {
+                    if (raw.width <= 0 || raw.height <= 0) {
+                        raw.recycle()
+                        continue
+                    }
                     val targetW = 360
                     val targetH = ((targetW.toDouble() / raw.width) * raw.height).toInt().coerceAtLeast(1)
                     val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
@@ -388,18 +449,22 @@ class VideoToGifTool @Inject constructor(
                 }
             }
             if (frames.isEmpty()) return ToolExecutionResult.Error("No frames decoded from video")
-            val out = saf.createOutputFile("animated.gif")
+            out = saf.createOutputFile("animated.gif")
             out.outputStream().use { GifCodec.encodeAnimatedGif(frames, 100 / fps, it) }
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(out.absolutePath, out.name, "image/gif", out.length())),
                 stats = listOf(StatItem("Frames", frames.size.toString())),
                 message = "Created animated GIF"
             )
+        } catch (ce: CancellationException) {
+            out?.delete()
+            throw ce
         } catch (e: Exception) {
+            out?.delete()
             ToolExecutionResult.Error("GIF creation failed: ${e.message}")
         } finally {
-            frames.forEach { it.recycle() }
-            mmr.release()
+            frames.forEach { if (!it.isRecycled) it.recycle() }
+            runCatching { mmr.release() }
         }
     }
 }
@@ -410,23 +475,39 @@ class GifFrameExtractorTool @Inject constructor(
     override val definition = VideoDescriptors.gifFrames
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a GIF file")
-        val bytes = saf.readBytes(uri, maxBytes = 24L * 1024L * 1024L)
         val frames = try {
+            val bytes = saf.readBytes(uri, maxBytes = 24L * 1024L * 1024L)
             GifCodec.decodeGifFrames(bytes)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: OutOfMemoryError) {
+            return ToolExecutionResult.Error("GIF is too large to decode into memory")
         } catch (e: Exception) {
             return ToolExecutionResult.Error("GIF decode error: ${e.message}")
         }
         if (frames.isEmpty()) return ToolExecutionResult.Error("No frames found in GIF")
-        val outFiles = frames.mapIndexed { idx, bmp ->
-            val f = ImageEngine.saveBitmap(saf, bmp, "gif_frame_${idx + 1}", "PNG", 100)
-            bmp.recycle()
-            f
+        val outFiles = mutableListOf<GeneratedFile>()
+        return try {
+            frames.forEachIndexed { idx, bmp ->
+                outFiles.add(ImageEngine.saveBitmap(saf, bmp, "gif_frame_${idx + 1}", "PNG", 100))
+            }
+            ToolExecutionResult.FileOutput(
+                files = outFiles,
+                stats = listOf(StatItem("Frames", outFiles.size.toString())),
+                message = "Extracted ${outFiles.size} GIF frame(s)"
+            )
+        } catch (ce: CancellationException) {
+            outFiles.forEach { File(it.filePath).delete() }
+            throw ce
+        } catch (_: OutOfMemoryError) {
+            outFiles.forEach { File(it.filePath).delete() }
+            ToolExecutionResult.Error("GIF is too large to decode into memory")
+        } catch (e: Exception) {
+            outFiles.forEach { File(it.filePath).delete() }
+            ToolExecutionResult.Error("GIF frame export failed: ${e.message}")
+        } finally {
+            frames.forEach { if (!it.isRecycled) it.recycle() }
         }
-        return ToolExecutionResult.FileOutput(
-            files = outFiles,
-            stats = listOf(StatItem("Frames", outFiles.size.toString())),
-            message = "Extracted ${outFiles.size} GIF frame(s)"
-        )
     }
 }
 

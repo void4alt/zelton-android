@@ -44,6 +44,8 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -51,6 +53,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
@@ -153,46 +156,90 @@ object AudioDescriptors {
 }
 
 object AudioPcmEngine {
+    const val MAX_PCM_BYTES = 48 * 1024 * 1024
+    private const val MAX_STALL_ITERATIONS = 500
+    private const val MAX_DECODE_WALL_MS = 120_000L
+    private const val WAV_STREAM_CHUNK_SHORTS = 4096
+
     data class PcmData(val samples: ShortArray, val sampleRate: Int, val channels: Int)
 
-    fun decodeToPcm(context: Context, uriString: String): PcmData {
-        val extractor = MediaExtractor()
-        extractor.setDataSource(context, Uri.parse(uriString), null)
-        var trackIndex = -1
-        var format: MediaFormat? = null
-        for (i in 0 until extractor.trackCount) {
-            val f = extractor.getTrackFormat(i)
-            val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
-            if (mime.startsWith("audio/")) {
-                trackIndex = i
-                format = f
-                break
-            }
+    private fun validateAudioFormat(format: MediaFormat): Pair<Int, Int> {
+        if (!format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            throw IllegalArgumentException("Audio format missing sample rate")
         }
-        if (trackIndex < 0 || format == null) {
-            extractor.release()
-            throw IllegalArgumentException("No audio track found in file")
+        if (!format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+            throw IllegalArgumentException("Audio format missing channel count")
         }
-        extractor.selectTrack(trackIndex)
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
         val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        if (sampleRate <= 0) {
+            throw IllegalArgumentException("Invalid audio sample rate: $sampleRate")
+        }
+        if (channels !in 1..8) {
+            throw IllegalArgumentException("Unsupported audio channel count: $channels")
+        }
+        return sampleRate to channels
+    }
 
-        val codec = MediaCodec.createDecoderByType(mime)
-        codec.configure(format, null, null, 0)
-        codec.start()
-
+    fun decodeToPcm(
+        context: Context,
+        uriString: String,
+        onCheckActive: () -> Unit = {}
+    ): PcmData {
+        var extractor: MediaExtractor? = null
+        var codec: MediaCodec? = null
         val pcmBytes = ByteArrayOutputStream()
-        val info = MediaCodec.BufferInfo()
-        var sawInputEos = false
-        var sawOutputEos = false
+        var activeSampleRate: Int
+        var activeChannels: Int
 
         try {
+            extractor = MediaExtractor()
+            extractor.setDataSource(context, Uri.parse(uriString), null)
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val mime = if (f.containsKey(MediaFormat.KEY_MIME)) f.getString(MediaFormat.KEY_MIME).orEmpty() else ""
+                if (mime.isNotBlank() && mime.startsWith("audio/")) {
+                    trackIndex = i
+                    format = f
+                    break
+                }
+            }
+            if (trackIndex < 0 || format == null) {
+                throw IllegalArgumentException("No audio track found in file")
+            }
+            val mime = if (format.containsKey(MediaFormat.KEY_MIME)) format.getString(MediaFormat.KEY_MIME).orEmpty() else ""
+            if (mime.isBlank()) {
+                throw IllegalArgumentException("Audio track missing MIME type")
+            }
+            val (initialSampleRate, initialChannels) = validateAudioFormat(format)
+            activeSampleRate = initialSampleRate
+            activeChannels = initialChannels
+
+            extractor.selectTrack(trackIndex)
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val info = MediaCodec.BufferInfo()
+            var sawInputEos = false
+            var sawOutputEos = false
+            var stallIterations = 0
+            val decodeStartMs = System.currentTimeMillis()
+
             while (!sawOutputEos) {
+                onCheckActive()
+                if (Thread.currentThread().isInterrupted) {
+                    throw CancellationException("Audio decoding interrupted")
+                }
+
+                var madeProgress = false
                 if (!sawInputEos) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
+                        val buf = codec.getInputBuffer(inIdx)
+                            ?: throw IllegalStateException("Audio decoder returned null input buffer")
                         val sampleSize = extractor.readSampleData(buf, 0)
                         if (sampleSize < 0) {
                             codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
@@ -201,38 +248,88 @@ object AudioPcmEngine {
                             codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
                             extractor.advance()
                         }
+                        madeProgress = true
                     }
                 }
+
                 val outIdx = codec.dequeueOutputBuffer(info, 10_000)
-                if (outIdx >= 0) {
-                    val outBuf = codec.getOutputBuffer(outIdx)!!
-                    if (info.size > 0) {
-                        val chunk = ByteArray(info.size)
-                        outBuf.position(info.offset)
-                        outBuf.get(chunk)
-                        pcmBytes.write(chunk)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val newFormat = codec.outputFormat
+                        if (newFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            val sr = newFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            if (sr <= 0) throw IllegalArgumentException("Invalid decoder output sample rate: $sr")
+                            activeSampleRate = sr
+                        }
+                        if (newFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            val ch = newFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            if (ch !in 1..8) throw IllegalArgumentException("Unsupported decoder output channel count: $ch")
+                            activeChannels = ch
+                        }
+                        madeProgress = true
                     }
-                    codec.releaseOutputBuffer(outIdx, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
-                        sawOutputEos = true
+                    outIdx == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> {
+                        madeProgress = true
+                    }
+                    outIdx >= 0 -> {
+                        val outBuf = codec.getOutputBuffer(outIdx)
+                        if (outBuf != null && info.size > 0) {
+                            if (pcmBytes.size() + info.size > MAX_PCM_BYTES) {
+                                throw IllegalArgumentException("Decoded PCM exceeds maximum limit of 48 MB")
+                            }
+                            val chunk = ByteArray(info.size)
+                            outBuf.position(info.offset)
+                            outBuf.limit(info.offset + info.size)
+                            outBuf.get(chunk)
+                            pcmBytes.write(chunk)
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            sawOutputEos = true
+                        }
+                        madeProgress = true
+                    }
+                }
+
+                if (madeProgress) {
+                    stallIterations = 0
+                } else {
+                    stallIterations++
+                    if (stallIterations >= MAX_STALL_ITERATIONS || (System.currentTimeMillis() - decodeStartMs) > MAX_DECODE_WALL_MS) {
+                        throw IllegalStateException("Audio decoder timed out without progress")
                     }
                 }
             }
         } finally {
-            codec.stop()
-            codec.release()
-            extractor.release()
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor?.release() }
         }
 
         val raw = pcmBytes.toByteArray()
-        val shorts = ShortArray(raw.size / 2)
-        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
-        return PcmData(shorts, sampleRate, channels)
+        val evenBytes = raw.size - (raw.size % 2)
+        if (evenBytes <= 0) {
+            throw IllegalArgumentException("Audio stream produced no PCM samples")
+        }
+        val shorts = ShortArray(evenBytes / 2)
+        ByteBuffer.wrap(raw, 0, evenBytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+        if (shorts.isEmpty()) {
+            throw IllegalArgumentException("Audio stream produced no PCM samples")
+        }
+        return PcmData(shorts, activeSampleRate, activeChannels)
     }
 
     fun writeWav(samples: ShortArray, sampleRate: Int, channels: Int, outFile: File) {
-        val dataBytes = samples.size * 2
-        val byteRate = sampleRate * channels * 2
+        require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
+        require(channels in 1..8) { "Channel count must be between 1 and 8: $channels" }
+        require(samples.isNotEmpty()) { "PCM samples cannot be empty" }
+        val dataBytesLong = samples.size.toLong() * 2L
+        require(dataBytesLong <= Int.MAX_VALUE - 36L) { "WAV payload exceeds RIFF size limit" }
+        val dataBytes = dataBytesLong.toInt()
+        val byteRateLong = sampleRate.toLong() * channels.toLong() * 2L
+        require(byteRateLong <= Int.MAX_VALUE.toLong()) { "WAV byte rate overflows 32-bit header" }
+        val byteRate = byteRateLong.toInt()
+
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
             putInt(36 + dataBytes)
@@ -251,9 +348,15 @@ object AudioPcmEngine {
 
         outFile.outputStream().use { out ->
             out.write(header)
-            val dataBuf = ByteBuffer.allocate(dataBytes).order(ByteOrder.LITTLE_ENDIAN)
-            dataBuf.asShortBuffer().put(samples)
-            out.write(dataBuf.array())
+            val chunkBuffer = ByteBuffer.allocate(WAV_STREAM_CHUNK_SHORTS * 2).order(ByteOrder.LITTLE_ENDIAN)
+            var offset = 0
+            while (offset < samples.size) {
+                val count = minOf(WAV_STREAM_CHUNK_SHORTS, samples.size - offset)
+                chunkBuffer.clear()
+                chunkBuffer.asShortBuffer().put(samples, offset, count)
+                out.write(chunkBuffer.array(), 0, count * 2)
+                offset += count
+            }
         }
     }
 }
@@ -267,24 +370,31 @@ suspend fun runMedia3AudioExport(
     suspendCancellableCoroutine { cont ->
         val mainHandler = Handler(Looper.getMainLooper())
         mainHandler.post {
-            val transformer = Transformer.Builder(context)
-                .addListener(object : Transformer.Listener {
-                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                        if (cont.isActive) cont.resume(Unit)
-                    }
+            if (!cont.isActive) return@post
+            try {
+                val transformer = Transformer.Builder(context)
+                    .addListener(object : Transformer.Listener {
+                        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
 
-                    override fun onError(
-                        composition: Composition,
-                        exportResult: ExportResult,
-                        exportException: ExportException
-                    ) {
-                        if (cont.isActive) cont.resumeWithException(exportException)
-                    }
-                })
-                .build()
-            transformer.start(editedMediaItem, outputFile.absolutePath)
-            cont.invokeOnCancellation {
-                mainHandler.post { transformer.cancel() }
+                        override fun onError(
+                            composition: Composition,
+                            exportResult: ExportResult,
+                            exportException: ExportException
+                        ) {
+                            if (cont.isActive) cont.resumeWithException(exportException)
+                        }
+                    })
+                    .build()
+                transformer.start(editedMediaItem, outputFile.absolutePath)
+                cont.invokeOnCancellation {
+                    mainHandler.post { runCatching { transformer.cancel() } }
+                }
+            } catch (ce: CancellationException) {
+                if (cont.isActive) cont.cancel(ce)
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resumeWithException(t)
             }
         }
     }
@@ -299,8 +409,20 @@ class AudioTrimTool @Inject constructor(
     @OptIn(UnstableApi::class)
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an audio file")
-        val startMs = ((request.optionString("startSec", "0").toDoubleOrNull() ?: 0.0) * 1000).toLong().coerceAtLeast(0L)
-        val endMs = ((request.optionString("endSec", "15").toDoubleOrNull() ?: 15.0) * 1000).toLong()
+        val startSec = request.optionString("startSec", "0").trim().toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: return ToolExecutionResult.Error("Enter a valid non-negative start time in seconds")
+        val endSec = request.optionString("endSec", "15").trim().toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: return ToolExecutionResult.Error("Enter a valid non-negative end time in seconds")
+        if (endSec <= startSec) return ToolExecutionResult.Error("End time must be greater than start time")
+        val startMsD = startSec * 1000.0
+        val endMsD = endSec * 1000.0
+        if (!startMsD.isFinite() || !endMsD.isFinite() || endMsD > Long.MAX_VALUE.toDouble()) {
+            return ToolExecutionResult.Error("Time range is out of supported bounds")
+        }
+        val startMs = startMsD.toLong()
+        val endMs = endMsD.toLong()
         if (endMs <= startMs) return ToolExecutionResult.Error("End time must be greater than start time")
 
         val outFile = saf.createOutputFile("trimmed_audio.m4a")
@@ -322,7 +444,11 @@ class AudioTrimTool @Inject constructor(
                 stats = listOf(StatItem("Clip", "${(endMs - startMs) / 1000.0}s")),
                 message = "Trimmed audio saved"
             )
+        } catch (ce: CancellationException) {
+            outFile.delete()
+            throw ce
         } catch (e: Exception) {
+            outFile.delete()
             ToolExecutionResult.Error("Audio trim failed: ${e.message}")
         }
     }
@@ -338,11 +464,13 @@ class AudioConvertTool @Inject constructor(
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an audio file")
         val format = request.optionString("format", "WAV (PCM)")
+        var out: File? = null
         return try {
             if (format.startsWith("WAV")) {
                 onProgress(0.3f, "Decoding PCM samples…")
-                val pcm = AudioPcmEngine.decodeToPcm(context, uri)
-                val out = saf.createOutputFile("converted.wav")
+                val ctx = coroutineContext
+                val pcm = AudioPcmEngine.decodeToPcm(context, uri) { ctx.ensureActive() }
+                out = saf.createOutputFile("converted.wav")
                 AudioPcmEngine.writeWav(pcm.samples, pcm.sampleRate, pcm.channels, out)
                 ToolExecutionResult.FileOutput(
                     files = listOf(GeneratedFile(out.absolutePath, out.name, "audio/wav", out.length())),
@@ -351,7 +479,7 @@ class AudioConvertTool @Inject constructor(
                 )
             } else {
                 onProgress(0.3f, "Transcoding to M4A…")
-                val out = saf.createOutputFile("converted.m4a")
+                out = saf.createOutputFile("converted.m4a")
                 val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri))).build()
                 runMedia3AudioExport(context, edited, out)
                 ToolExecutionResult.FileOutput(
@@ -359,7 +487,11 @@ class AudioConvertTool @Inject constructor(
                     message = "Converted to M4A"
                 )
             }
+        } catch (ce: CancellationException) {
+            out?.delete()
+            throw ce
         } catch (e: Exception) {
+            out?.delete()
             ToolExecutionResult.Error("Audio conversion failed: ${e.message}")
         }
     }
@@ -374,13 +506,20 @@ class AudioMetadataTool @Inject constructor(
         val mmr = MediaMetadataRetriever()
         return try {
             mmr.setDataSource(context, Uri.parse(uri))
-            val durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
-            val sampleRate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+            val rawDuration = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            val rawBitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+            val rawSampleRate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+            val rawMime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            if (rawDuration == null && rawBitrate == null && rawSampleRate == null && rawMime == null) {
+                return ToolExecutionResult.Error("Cannot read audio metadata from file")
+            }
+            val durationMs = rawDuration?.toLongOrNull() ?: 0L
+            val bitrate = rawBitrate?.toLongOrNull()
+            val sampleRate = rawSampleRate
             val title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: "-"
             val artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "-"
             val album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "-"
-            val mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: "-"
+            val mime = rawMime ?: "-"
             val durStr = String.format(Locale.US, "%.2f s", durationMs / 1000.0)
             val report = buildString {
                 appendLine("Duration: $durStr")
@@ -395,10 +534,12 @@ class AudioMetadataTool @Inject constructor(
                 text = report,
                 stats = listOf(StatItem("Duration", durStr), StatItem("Bitrate", bitrate?.let { "${it / 1000} kbps" } ?: "-"))
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             ToolExecutionResult.Error("Cannot read audio metadata: ${e.message}")
         } finally {
-            mmr.release()
+            runCatching { mmr.release() }
         }
     }
 }
@@ -412,7 +553,11 @@ class AudioSpeedTool @Inject constructor(
     @OptIn(UnstableApi::class)
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an audio file")
-        val speed = request.optionFloat("speed", 1.2f).coerceIn(0.5f, 2.0f)
+        val rawSpeed = request.optionFloat("speed", 1.2f)
+        if (!rawSpeed.isFinite() || rawSpeed <= 0f) {
+            return ToolExecutionResult.Error("Speed multiplier must be a positive finite number")
+        }
+        val speed = rawSpeed.coerceIn(0.5f, 2.0f)
         val out = saf.createOutputFile("speed_${String.format(Locale.US, "%.1f", speed)}x.m4a")
         val sonic = SonicAudioProcessor().apply { setSpeed(speed) }
         val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri)))
@@ -426,7 +571,11 @@ class AudioSpeedTool @Inject constructor(
                 stats = listOf(StatItem("Speed", "${String.format(Locale.US, "%.1f", speed)}×")),
                 message = "Speed adjusted to ${String.format(Locale.US, "%.1f", speed)}×"
             )
+        } catch (ce: CancellationException) {
+            out.delete()
+            throw ce
         } catch (e: Exception) {
+            out.delete()
             ToolExecutionResult.Error("Speed adjustment failed: ${e.message}")
         }
     }
@@ -439,21 +588,31 @@ class AudioVolumeTool @Inject constructor(
     override val definition = AudioDescriptors.volume
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an audio file")
-        val gain = request.optionFloat("gainPct", 150f) / 100f
+        val gainPct = request.optionFloat("gainPct", 150f)
+        if (!gainPct.isFinite() || gainPct <= 0f) {
+            return ToolExecutionResult.Error("Volume gain must be a positive finite percentage")
+        }
+        val gain = gainPct / 100f
+        var out: File? = null
         return try {
             onProgress(0.3f, "Adjusting PCM gain…")
-            val pcm = AudioPcmEngine.decodeToPcm(context, uri)
+            val ctx = coroutineContext
+            val pcm = AudioPcmEngine.decodeToPcm(context, uri) { ctx.ensureActive() }
             val scaled = ShortArray(pcm.samples.size) { i ->
                 (pcm.samples[i] * gain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             }
-            val out = saf.createOutputFile("volume_adjusted.wav")
+            out = saf.createOutputFile("volume_adjusted.wav")
             AudioPcmEngine.writeWav(scaled, pcm.sampleRate, pcm.channels, out)
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(out.absolutePath, out.name, "audio/wav", out.length())),
-                stats = listOf(StatItem("Gain", "${(gain * 100).roundToInt()}%")),
-                message = "Volume adjusted (${(gain * 100).roundToInt()}%)"
+                stats = listOf(StatItem("Gain", "${gainPct.roundToInt()}%")),
+                message = "Volume adjusted (${gainPct.roundToInt()}%)"
             )
+        } catch (ce: CancellationException) {
+            out?.delete()
+            throw ce
         } catch (e: Exception) {
+            out?.delete()
             ToolExecutionResult.Error("Volume adjustment failed: ${e.message}")
         }
     }
@@ -466,12 +625,18 @@ class AudioWaveformTool @Inject constructor(
     override val definition = AudioDescriptors.waveform
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an audio file")
+        var out: File? = null
+        var bmp: Bitmap? = null
         return try {
             onProgress(0.3f, "Sampling audio waveform…")
-            val pcm = AudioPcmEngine.decodeToPcm(context, uri)
+            val ctx = coroutineContext
+            val pcm = AudioPcmEngine.decodeToPcm(context, uri) { ctx.ensureActive() }
+            if (pcm.samples.isEmpty()) {
+                return ToolExecutionResult.Error("Audio stream produced no PCM samples")
+            }
             val w = 1200
             val h = 360
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             canvas.drawColor(Color.parseColor("#0B0D12"))
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -482,13 +647,14 @@ class AudioWaveformTool @Inject constructor(
                 )
                 strokeWidth = 3f
             }
-            val total = pcm.samples.size.coerceAtLeast(1)
+            val total = pcm.samples.size
             val bars = 240
             val step = max(1, total / bars)
             val barSpacing = w.toFloat() / bars
             val midY = h / 2f
             for (b in 0 until bars) {
                 val start = b * step
+                if (start >= total) break
                 val end = minOf(total, start + step)
                 var peak = 0
                 for (i in start until end) {
@@ -499,16 +665,21 @@ class AudioWaveformTool @Inject constructor(
                 val x = b * barSpacing + barSpacing / 2f
                 canvas.drawLine(x, midY - amp.coerceAtLeast(2f), x, midY + amp.coerceAtLeast(2f), paint)
             }
-            val out = saf.createOutputFile("waveform.png")
+            out = saf.createOutputFile("waveform.png")
             out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            bmp.recycle()
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(out.absolutePath, out.name, "image/png", out.length())),
                 stats = listOf(StatItem("Sample Rate", "${pcm.sampleRate} Hz")),
                 message = "Waveform rendered"
             )
+        } catch (ce: CancellationException) {
+            out?.delete()
+            throw ce
         } catch (e: Exception) {
+            out?.delete()
             ToolExecutionResult.Error("Waveform failed: ${e.message}")
+        } finally {
+            bmp?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 }

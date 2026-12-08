@@ -11,11 +11,17 @@ import kotlin.math.abs
  * without external native binaries.
  */
 object GifCodec {
+    private const val MAX_GIF_DIMENSION = 4096
+    private const val MAX_GIF_PIXELS = 16_777_216L
+    private const val MAX_TOTAL_DECODED_PIXELS = 32_000_000L
+
     // --- Animated GIF89a Encoder (6-6-6 web-safe 216-color palette + LZW) ---
     fun encodeAnimatedGif(frames: List<Bitmap>, delayCentiseconds: Int, out: OutputStream) {
         if (frames.isEmpty()) throw IllegalArgumentException("No frames to encode")
         val w = frames.first().width
         val h = frames.first().height
+        require(w in 1..65535 && h in 1..65535) { "Invalid GIF dimensions: ${w}x${h}" }
+        require(w.toLong() * h.toLong() <= MAX_GIF_PIXELS) { "GIF dimensions exceed maximum pixel limit: ${w}x${h}" }
 
         // Header
         out.write("GIF89a".toByteArray(Charsets.US_ASCII))
@@ -60,6 +66,20 @@ object GifCodec {
             val frame = if (rawFrame.width == w && rawFrame.height == h) rawFrame
             else Bitmap.createScaledBitmap(rawFrame, w, h, true)
 
+            val indices = try {
+                val pixels = IntArray(w * h)
+                frame.getPixels(pixels, 0, w, 0, 0, w, h)
+                ByteArray(pixels.size) { idx ->
+                    val c = pixels[idx]
+                    val r = (Color.red(c) + 25) / 51
+                    val g = (Color.green(c) + 25) / 51
+                    val b = (Color.blue(c) + 25) / 51
+                    (r.coerceIn(0, 5) * 36 + g.coerceIn(0, 5) * 6 + b.coerceIn(0, 5)).toByte()
+                }
+            } finally {
+                if (frame !== rawFrame && !frame.isRecycled) frame.recycle()
+            }
+
             // Graphic Control Extension
             out.write(0x21)
             out.write(0xF9)
@@ -77,16 +97,6 @@ object GifCodec {
             writeShortLE(out, h)
             out.write(0) // use global color table
 
-            val pixels = IntArray(w * h)
-            frame.getPixels(pixels, 0, w, 0, 0, w, h)
-            val indices = ByteArray(pixels.size) { idx ->
-                val c = pixels[idx]
-                val r = (Color.red(c) + 25) / 51
-                val g = (Color.green(c) + 25) / 51
-                val b = (Color.blue(c) + 25) / 51
-                (r.coerceIn(0, 5) * 36 + g.coerceIn(0, 5) * 6 + b.coerceIn(0, 5)).toByte()
-            }
-            if (frame !== rawFrame) frame.recycle()
             writeLzwData(out, indices, 8)
         }
 
@@ -176,19 +186,33 @@ object GifCodec {
         out.write((value ushr 8) and 0xFF)
     }
 
+    private fun requireAvailable(data: ByteArray, pos: Int, needed: Int, context: String) {
+        if (needed < 0 || pos < 0 || pos > data.size - needed) {
+            throw IllegalArgumentException("Truncated GIF while reading $context")
+        }
+    }
+
     // --- GIF89a Frame Decoder ---
     fun decodeGifFrames(data: ByteArray, maxFrames: Int = 30): List<Bitmap> {
+        if (maxFrames <= 0) return emptyList()
         if (data.size < 14) throw IllegalArgumentException("Not a valid GIF file")
         val header = String(data, 0, 6, Charsets.US_ASCII)
         if (!header.startsWith("GIF8")) throw IllegalArgumentException("Invalid GIF header")
         var pos = 6
+        requireAvailable(data, pos, 7, "logical screen descriptor")
         val screenW = readShortLE(data, pos); pos += 2
         val screenH = readShortLE(data, pos); pos += 2
+        if (screenW !in 1..MAX_GIF_DIMENSION || screenH !in 1..MAX_GIF_DIMENSION ||
+            screenW.toLong() * screenH.toLong() > MAX_GIF_PIXELS
+        ) {
+            throw IllegalArgumentException("GIF canvas dimensions out of bounds: ${screenW}x${screenH}")
+        }
         val packed = data[pos++].toInt() and 0xFF
         pos += 2 // bg + aspect
         val hasGct = (packed and 0x80) != 0
         val gctSize = 1 shl ((packed and 0x07) + 1)
         val gct = if (hasGct) {
+            requireAvailable(data, pos, gctSize * 3, "global color table")
             IntArray(gctSize) {
                 val r = data[pos++].toInt() and 0xFF
                 val g = data[pos++].toInt() and 0xFF
@@ -199,94 +223,138 @@ object GifCodec {
 
         val frames = mutableListOf<Bitmap>()
         val canvasPixels = IntArray(screenW * screenH)
+        var totalDecodedPixels = 0L
+        val framePixels = screenW.toLong() * screenH.toLong()
         var transparentIdx = -1
 
-        while (pos < data.size && frames.size < maxFrames) {
-            when (data[pos++].toInt() and 0xFF) {
-                0x3B -> break // Trailer
-                0x21 -> {
-                    val label = data[pos++].toInt() and 0xFF
-                    if (label == 0xF9 && pos < data.size) {
-                        val blockSize = data[pos++].toInt() and 0xFF
-                        if (blockSize == 4 && pos + 4 <= data.size) {
-                            val gcePacked = data[pos].toInt() and 0xFF
-                            val hasTrans = (gcePacked and 0x01) != 0
-                            transparentIdx = if (hasTrans) (data[pos + 3].toInt() and 0xFF) else -1
-                            pos += 4
-                        } else {
+        try {
+            while (pos < data.size && frames.size < maxFrames) {
+                when (data[pos++].toInt() and 0xFF) {
+                    0x3B -> break // Trailer
+                    0x21 -> {
+                        requireAvailable(data, pos, 1, "extension label")
+                        val label = data[pos++].toInt() and 0xFF
+                        if (label == 0xF9) {
+                            requireAvailable(data, pos, 1, "graphic control extension size")
+                            val blockSize = data[pos++].toInt() and 0xFF
+                            requireAvailable(data, pos, blockSize, "graphic control extension")
+                            if (blockSize == 4) {
+                                val gcePacked = data[pos].toInt() and 0xFF
+                                val hasTrans = (gcePacked and 0x01) != 0
+                                transparentIdx = if (hasTrans) (data[pos + 3].toInt() and 0xFF) else -1
+                            }
                             pos += blockSize
-                        }
-                        while (pos < data.size) {
-                            val sz = data[pos++].toInt() and 0xFF
-                            if (sz == 0) break
-                            pos += sz
-                        }
-                    } else {
-                        while (pos < data.size) {
-                            val sz = data[pos++].toInt() and 0xFF
-                            if (sz == 0) break
-                            pos += sz
-                        }
-                    }
-                }
-                0x2C -> {
-                    val ix = readShortLE(data, pos); pos += 2
-                    val iy = readShortLE(data, pos); pos += 2
-                    val iw = readShortLE(data, pos); pos += 2
-                    val ih = readShortLE(data, pos); pos += 2
-                    val ipacked = data[pos++].toInt() and 0xFF
-                    val hasLct = (ipacked and 0x80) != 0
-                    val interlace = (ipacked and 0x40) != 0
-                    val lct = if (hasLct) {
-                        val sz = 1 shl ((ipacked and 0x07) + 1)
-                        IntArray(sz) {
-                            val r = data[pos++].toInt() and 0xFF
-                            val g = data[pos++].toInt() and 0xFF
-                            val b = data[pos++].toInt() and 0xFF
-                            Color.rgb(r, g, b)
-                        }
-                    } else gct
-
-                    val minCodeSize = data[pos++].toInt() and 0xFF
-                    val compressed = ByteArrayOutputStream()
-                    while (pos < data.size) {
-                        val sz = data[pos++].toInt() and 0xFF
-                        if (sz == 0) break
-                        compressed.write(data, pos, sz)
-                        pos += sz
-                    }
-                    val indices = decodeLzw(compressed.toByteArray(), minCodeSize, iw * ih)
-                    var srcIdx = 0
-                    for (row in 0 until ih) {
-                        val targetY = iy + row
-                        if (targetY !in 0 until screenH) {
-                            srcIdx += iw
-                            continue
-                        }
-                        for (col in 0 until iw) {
-                            val cIdx = indices.getOrElse(srcIdx++) { 0 }
-                            if (cIdx != transparentIdx && cIdx in lct.indices) {
-                                val targetX = ix + col
-                                if (targetX in 0 until screenW) {
-                                    canvasPixels[targetY * screenW + targetX] = lct[cIdx]
-                                }
+                            while (pos < data.size) {
+                                val sz = data[pos++].toInt() and 0xFF
+                                if (sz == 0) break
+                                requireAvailable(data, pos, sz, "graphic control sub-block")
+                                pos += sz
+                            }
+                        } else {
+                            while (pos < data.size) {
+                                val sz = data[pos++].toInt() and 0xFF
+                                if (sz == 0) break
+                                requireAvailable(data, pos, sz, "extension sub-block")
+                                pos += sz
                             }
                         }
                     }
-                    if (!interlace) {
+                    0x2C -> {
+                        if (frames.isNotEmpty() && totalDecodedPixels + framePixels > MAX_TOTAL_DECODED_PIXELS) {
+                            throw IllegalArgumentException("GIF total decoded frame pixel budget exceeded")
+                        }
+                        requireAvailable(data, pos, 9, "image descriptor")
+                        val ix = readShortLE(data, pos); pos += 2
+                        val iy = readShortLE(data, pos); pos += 2
+                        val iw = readShortLE(data, pos); pos += 2
+                        val ih = readShortLE(data, pos); pos += 2
+                        if (iw !in 1..MAX_GIF_DIMENSION || ih !in 1..MAX_GIF_DIMENSION ||
+                            iw.toLong() * ih.toLong() > MAX_GIF_PIXELS
+                        ) {
+                            throw IllegalArgumentException("GIF frame dimensions out of bounds: ${iw}x${ih}")
+                        }
+                        val ipacked = data[pos++].toInt() and 0xFF
+                        val hasLct = (ipacked and 0x80) != 0
+                        val interlace = (ipacked and 0x40) != 0
+                        val lct = if (hasLct) {
+                            val sz = 1 shl ((ipacked and 0x07) + 1)
+                            requireAvailable(data, pos, sz * 3, "local color table")
+                            IntArray(sz) {
+                                val r = data[pos++].toInt() and 0xFF
+                                val g = data[pos++].toInt() and 0xFF
+                                val b = data[pos++].toInt() and 0xFF
+                                Color.rgb(r, g, b)
+                            }
+                        } else gct
+
+                        requireAvailable(data, pos, 1, "LZW minimum code size")
+                        val minCodeSize = data[pos++].toInt() and 0xFF
+                        if (minCodeSize !in 2..11) {
+                            throw IllegalArgumentException("Invalid GIF LZW minimum code size: $minCodeSize")
+                        }
+                        val compressed = ByteArrayOutputStream()
+                        while (true) {
+                            requireAvailable(data, pos, 1, "image data sub-block size")
+                            val sz = data[pos++].toInt() and 0xFF
+                            if (sz == 0) break
+                            requireAvailable(data, pos, sz, "image data sub-block")
+                            compressed.write(data, pos, sz)
+                            pos += sz
+                        }
+                        val indices = decodeLzw(compressed.toByteArray(), minCodeSize, iw * ih)
+                        val destRows = buildRowOrder(ih, interlace)
+                        var srcIdx = 0
+                        for (row in 0 until ih) {
+                            val targetY = iy + destRows[row]
+                            if (targetY !in 0 until screenH) {
+                                srcIdx += iw
+                                continue
+                            }
+                            for (col in 0 until iw) {
+                                val cIdx = indices.getOrElse(srcIdx++) { 0 }
+                                if (cIdx != transparentIdx && cIdx in lct.indices) {
+                                    val targetX = ix + col
+                                    if (targetX in 0 until screenW) {
+                                        canvasPixels[targetY * screenW + targetX] = lct[cIdx]
+                                    }
+                                }
+                            }
+                        }
                         frames.add(Bitmap.createBitmap(canvasPixels, screenW, screenH, Bitmap.Config.ARGB_8888))
-                    } else {
-                        frames.add(Bitmap.createBitmap(canvasPixels, screenW, screenH, Bitmap.Config.ARGB_8888))
+                        totalDecodedPixels += framePixels
+                        transparentIdx = -1
                     }
-                    transparentIdx = -1
+                    else -> break
                 }
-                else -> break
             }
+        } catch (t: Throwable) {
+            frames.forEach { if (!it.isRecycled) it.recycle() }
+            throw t
         }
         return frames
     }
 
+    private fun buildRowOrder(height: Int, interlace: Boolean): IntArray {
+        val rows = IntArray(height)
+        if (!interlace) {
+            for (r in 0 until height) rows[r] = r
+            return rows
+        }
+        val passStarts = intArrayOf(0, 4, 2, 1)
+        val passSteps = intArrayOf(8, 8, 4, 2)
+        var srcRow = 0
+        for (pass in 0..3) {
+            var y = passStarts[pass]
+            while (y < height && srcRow < height) {
+                rows[srcRow++] = y
+                y += passSteps[pass]
+            }
+        }
+        return rows
+    }
+
     private fun decodeLzw(data: ByteArray, minCodeSize: Int, expectedPixels: Int): IntArray {
+        require(minCodeSize in 2..11) { "Invalid GIF LZW minimum code size: $minCodeSize" }
         val out = IntArray(expectedPixels)
         var outPos = 0
         val clearCode = 1 shl minCodeSize
@@ -328,22 +396,27 @@ object GifCodec {
                 continue
             }
             if (oldCode == -1) {
-                if (code < clearCode) out[outPos++] = suffix[code]
+                if (code >= clearCode) continue
+                out[outPos++] = suffix[code]
                 oldCode = code
                 first = code
                 continue
             }
-            var inCode = code
+            if (code > nextCode || oldCode !in 0 until 4096) break
+            val inCode = code
             var top = 0
             var cur = code
-            if (cur >= nextCode) {
+            if (cur == nextCode) {
+                if (top >= stack.size - 1) break
                 stack[top++] = first
                 cur = oldCode
             }
-            while (cur >= clearCode && top < stack.size - 1) {
+            while (cur >= clearCode) {
+                if (cur !in 0 until 4096 || top >= stack.size - 1) break
                 stack[top++] = suffix[cur]
                 cur = prefix[cur]
             }
+            if (cur !in 0 until clearCode || top >= stack.size) break
             first = suffix[cur]
             stack[top++] = first
             if (nextCode < 4096) {
