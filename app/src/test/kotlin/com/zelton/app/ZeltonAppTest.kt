@@ -22,6 +22,8 @@ import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.domain.model.ThemeMode
 import com.zelton.domain.model.ToolCategory
 import com.zelton.domain.model.ToolDefinition
+import com.zelton.domain.model.ToolExecutionRequest
+import com.zelton.domain.model.ToolExecutionResult
 import com.zelton.domain.model.ZeltonTool
 import com.zelton.domain.registry.ToolRegistry
 import com.zelton.domain.repository.PreferencesRepository
@@ -33,22 +35,129 @@ import com.zelton.feature.tool.StopwatchTimerPanel
 import com.zelton.feature.tool.ToolScreen
 import com.zelton.feature.tool.ToolViewModel
 import com.zelton.feature.tool.evaluateMathExpression
+import com.zelton.tools.audio.AudioConvertTool
 import com.zelton.tools.audio.AudioDescriptors
+import com.zelton.tools.audio.AudioMetadataTool
+import com.zelton.tools.audio.AudioSpeedTool
+import com.zelton.tools.audio.AudioTrimTool
+import com.zelton.tools.audio.AudioVolumeTool
+import com.zelton.tools.audio.AudioWaveformTool
+import com.zelton.tools.data.CsvCleanerTool
+import com.zelton.tools.data.CsvMergerTool
+import com.zelton.tools.data.CsvSplitterTool
+import com.zelton.tools.data.CsvToJsonTool
+import com.zelton.tools.data.CsvViewerTool
 import com.zelton.tools.data.DataDescriptors
+import com.zelton.tools.data.DataValidationTool
+import com.zelton.tools.data.JsonToCsvTool
+import com.zelton.tools.data.JsonTreeViewerTool
+import com.zelton.tools.data.SqlInsertGeneratorTool
+import com.zelton.tools.developer.Base64DecodeTool
+import com.zelton.tools.developer.Base64EncodeTool
+import com.zelton.tools.developer.ColorConverterTool
+import com.zelton.tools.developer.CssFormatterTool
 import com.zelton.tools.developer.DevDescriptors
+import com.zelton.tools.developer.DevDiffTool
+import com.zelton.tools.developer.HashGeneratorTool
+import com.zelton.tools.developer.HtmlFormatterTool
+import com.zelton.tools.developer.HttpRequestBuilderTool
+import com.zelton.tools.developer.JsFormatterTool
 import com.zelton.tools.developer.JsonFormatterTool
+import com.zelton.tools.developer.JsonMinifierTool
+import com.zelton.tools.developer.JsonValidatorTool
+import com.zelton.tools.developer.JwtDecoderTool
+import com.zelton.tools.developer.MarkdownEditorTool
+import com.zelton.tools.developer.PasswordGeneratorTool
+import com.zelton.tools.developer.QrGeneratorTool
+import com.zelton.tools.developer.RegexTesterTool
+import com.zelton.tools.developer.SqlFormatterTool
+import com.zelton.tools.developer.TimestampConverterTool
+import com.zelton.tools.developer.UrlDecodeTool
+import com.zelton.tools.developer.UrlEncodeTool
+import com.zelton.tools.developer.UuidGeneratorTool
+import com.zelton.tools.developer.XmlFormatterTool
+import com.zelton.tools.developer.YamlFormatterTool
 import com.zelton.tools.files.FileDescriptors
+import com.zelton.tools.files.FileInspectorTool
+import com.zelton.tools.files.ZipArchiveTool
+import com.zelton.tools.image.BackgroundRemovalTool
+import com.zelton.tools.image.BlurTool
+import com.zelton.tools.image.ColorExtractTool
+import com.zelton.tools.image.ContactSheetTool
+import com.zelton.tools.image.GrayscaleTool
+import com.zelton.tools.image.ImageCompressTool
+import com.zelton.tools.image.ImageConvertTool
+import com.zelton.tools.image.ImageCropTool
 import com.zelton.tools.image.ImageDescriptors
+import com.zelton.tools.image.ImageFiltersTool
+import com.zelton.tools.image.ImageFlipTool
+import com.zelton.tools.image.ImageMetadataTool
+import com.zelton.tools.image.ImageResizeTool
+import com.zelton.tools.image.ImageRotateTool
+import com.zelton.tools.image.ImageToPdfTool
+import com.zelton.tools.image.MemeGeneratorTool
+import com.zelton.tools.image.PaletteGeneratorTool
+import com.zelton.tools.image.PixelateTool
+import com.zelton.tools.image.ScreenshotStitcherTool
+import com.zelton.tools.image.SepiaTool
+import com.zelton.tools.image.SharpenTool
+import com.zelton.tools.image.WatermarkTool
+import com.zelton.tools.pdf.ImagesToPdfTool
+import com.zelton.tools.pdf.PdfBoxInitializer
+import com.zelton.tools.pdf.PdfCompressTool
+import com.zelton.tools.pdf.PdfDeletePagesTool
 import com.zelton.tools.pdf.PdfDescriptors
+import com.zelton.tools.pdf.PdfExtractTextTool
+import com.zelton.tools.pdf.PdfMergeTool
+import com.zelton.tools.pdf.PdfMetadataTool
+import com.zelton.tools.pdf.PdfPageCountTool
+import com.zelton.tools.pdf.PdfReorderTool
+import com.zelton.tools.pdf.PdfRotateTool
+import com.zelton.tools.pdf.PdfSplitTool
+import com.zelton.tools.pdf.PdfToImagesTool
+import com.zelton.tools.pdf.PdfWatermarkTool
+import com.zelton.tools.text.CaseConverterTool
+import com.zelton.tools.text.DuplicateLineRemoverTool
+import com.zelton.tools.text.FindReplaceTool
+import com.zelton.tools.text.HtmlToTextTool
+import com.zelton.tools.text.LoremIpsumTool
+import com.zelton.tools.text.MarkdownConverterTool
+import com.zelton.tools.text.ReadingTimeTool
+import com.zelton.tools.text.TextCleanerTool
 import com.zelton.tools.text.TextDescriptors
+import com.zelton.tools.text.TextDiffTool
+import com.zelton.tools.text.TextExtractorTool
+import com.zelton.tools.text.TextReverserTool
+import com.zelton.tools.text.TextSorterTool
 import com.zelton.tools.text.WordCountTool
+import com.zelton.tools.utilities.AgeCalculatorTool
+import com.zelton.tools.utilities.CalculatorTool
+import com.zelton.tools.utilities.CurrencyConverterTool
+import com.zelton.tools.utilities.DateCalculatorTool
+import com.zelton.tools.utilities.PercentageCalculatorTool
+import com.zelton.tools.utilities.QrScannerTool
+import com.zelton.tools.utilities.RandomNumberGeneratorTool
+import com.zelton.tools.utilities.StopwatchTimerTool
+import com.zelton.tools.utilities.TemperatureConverterTool
+import com.zelton.tools.utilities.UnitConverterTool
 import com.zelton.tools.utilities.UtilityDescriptors
+import com.zelton.tools.video.GifFrameExtractorTool
+import com.zelton.tools.video.VideoCompressTool
+import com.zelton.tools.video.VideoConvertTool
 import com.zelton.tools.video.VideoDescriptors
+import com.zelton.tools.video.VideoMetadataTool
+import com.zelton.tools.video.VideoThumbnailTool
+import com.zelton.tools.video.VideoToGifTool
+import com.zelton.tools.video.VideoTrimTool
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -231,5 +340,210 @@ class ZeltonAppTest {
         assertTrue(saf.cacheUsageBytes() >= 0L)
         assertEquals("512 B", SafFileHelper.formatBytes(512))
         assertEquals("1.0 KB", SafFileHelper.formatBytes(1024))
+    }
+
+    @Test
+    fun calculatorPanelHidesCopyOnMathAndSyntaxErrors() {
+        assertEquals("Math error", evaluateMathExpression("1/0"))
+        assertEquals("Math error", evaluateMathExpression("sqrt(-1)"))
+        assertEquals("Math error", evaluateMathExpression("ln(0)"))
+        assertEquals("Syntax error", evaluateMathExpression("2+"))
+
+        composeRule.setContent {
+            ZeltonTheme(darkTheme = true) {
+                CalculatorPanel()
+            }
+        }
+
+        composeRule.onNodeWithText("7").performClick()
+        composeRule.onNodeWithText("*").performClick()
+        composeRule.onNodeWithText("6").performClick()
+        composeRule.onNodeWithText("= 42").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Copy result").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Clear").performClick()
+        composeRule.onNodeWithText("1").performClick()
+        composeRule.onNodeWithText("/").performClick()
+        composeRule.onNodeWithText("0").performClick()
+        composeRule.onNodeWithText("= Math error").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Copy result").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Clear").performClick()
+        composeRule.onNodeWithText("2").performClick()
+        composeRule.onNodeWithText("+").performClick()
+        composeRule.onNodeWithText("= Syntax error").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Copy result").assertDoesNotExist()
+    }
+
+    @Test
+    fun all104RegisteredToolsHaveRealNonPlaceholderImplementations() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val saf = SafFileHelper(ctx)
+        val pdfInit = PdfBoxInitializer(ctx)
+
+        val allDescriptors: List<ToolDefinition> =
+            ImageDescriptors.all +
+                PdfDescriptors.all +
+                DevDescriptors.all +
+                TextDescriptors.all +
+                DataDescriptors.all +
+                AudioDescriptors.all +
+                VideoDescriptors.all +
+                UtilityDescriptors.all +
+                FileDescriptors.all
+
+        val providers: Map<String, Provider<ZeltonTool>> = mapOf(
+            "image_compress" to Provider { ImageCompressTool(saf) },
+            "image_convert" to Provider { ImageConvertTool(saf) },
+            "image_resize" to Provider { ImageResizeTool(saf) },
+            "image_crop" to Provider { ImageCropTool(saf) },
+            "image_rotate" to Provider { ImageRotateTool(saf) },
+            "image_flip" to Provider { ImageFlipTool(saf) },
+            "image_filters" to Provider { ImageFiltersTool(saf) },
+            "image_grayscale" to Provider { GrayscaleTool(saf) },
+            "image_sepia" to Provider { SepiaTool(saf) },
+            "image_watermark" to Provider { WatermarkTool(saf) },
+            "image_metadata" to Provider { ImageMetadataTool(saf) },
+            "image_color_extract" to Provider { ColorExtractTool(saf) },
+            "image_palette" to Provider { PaletteGeneratorTool(saf) },
+            "image_pixelate" to Provider { PixelateTool(saf) },
+            "image_blur" to Provider { BlurTool(saf) },
+            "image_sharpen" to Provider { SharpenTool(saf) },
+            "image_meme" to Provider { MemeGeneratorTool(saf) },
+            "image_stitch" to Provider { ScreenshotStitcherTool(saf) },
+            "image_contact_sheet" to Provider { ContactSheetTool(saf) },
+            "image_to_pdf" to Provider { ImageToPdfTool(ctx, saf) },
+            "image_bg_remove" to Provider { BackgroundRemovalTool(saf) },
+            "pdf_merge" to Provider { PdfMergeTool(saf, pdfInit) },
+            "pdf_split" to Provider { PdfSplitTool(saf, pdfInit) },
+            "pdf_rotate" to Provider { PdfRotateTool(saf, pdfInit) },
+            "pdf_compress" to Provider { PdfCompressTool(saf, pdfInit) },
+            "pdf_to_images" to Provider { PdfToImagesTool(saf, pdfInit) },
+            "images_to_pdf" to Provider { ImagesToPdfTool(ctx, saf) },
+            "pdf_extract_text" to Provider { PdfExtractTextTool(saf, pdfInit) },
+            "pdf_metadata" to Provider { PdfMetadataTool(saf, pdfInit) },
+            "pdf_reorder" to Provider { PdfReorderTool(saf, pdfInit) },
+            "pdf_delete_pages" to Provider { PdfDeletePagesTool(saf, pdfInit) },
+            "pdf_watermark" to Provider { PdfWatermarkTool(saf, pdfInit) },
+            "pdf_page_count" to Provider { PdfPageCountTool(saf, pdfInit) },
+            "dev_json_format" to Provider { JsonFormatterTool() },
+            "dev_json_validate" to Provider { JsonValidatorTool() },
+            "dev_json_minify" to Provider { JsonMinifierTool() },
+            "dev_xml_format" to Provider { XmlFormatterTool() },
+            "dev_yaml_format" to Provider { YamlFormatterTool() },
+            "dev_sql_format" to Provider { SqlFormatterTool() },
+            "dev_html_format" to Provider { HtmlFormatterTool() },
+            "dev_css_format" to Provider { CssFormatterTool() },
+            "dev_js_format" to Provider { JsFormatterTool() },
+            "dev_base64_encode" to Provider { Base64EncodeTool() },
+            "dev_base64_decode" to Provider { Base64DecodeTool() },
+            "dev_url_encode" to Provider { UrlEncodeTool() },
+            "dev_url_decode" to Provider { UrlDecodeTool() },
+            "dev_jwt_decode" to Provider { JwtDecoderTool() },
+            "dev_uuid" to Provider { UuidGeneratorTool() },
+            "dev_regex" to Provider { RegexTesterTool() },
+            "dev_hash" to Provider { HashGeneratorTool() },
+            "dev_timestamp" to Provider { TimestampConverterTool() },
+            "dev_color_convert" to Provider { ColorConverterTool() },
+            "dev_markdown_editor" to Provider { MarkdownEditorTool() },
+            "dev_diff" to Provider { DevDiffTool() },
+            "dev_http_builder" to Provider { HttpRequestBuilderTool() },
+            "dev_qr_gen" to Provider { QrGeneratorTool(saf) },
+            "dev_password" to Provider { PasswordGeneratorTool() },
+            "text_word_count" to Provider { WordCountTool() },
+            "text_case" to Provider { CaseConverterTool() },
+            "text_cleaner" to Provider { TextCleanerTool() },
+            "text_dedup" to Provider { DuplicateLineRemoverTool() },
+            "text_sort" to Provider { TextSorterTool() },
+            "text_reverse" to Provider { TextReverserTool() },
+            "text_reading_time" to Provider { ReadingTimeTool() },
+            "text_lorem" to Provider { LoremIpsumTool() },
+            "text_markdown_convert" to Provider { MarkdownConverterTool() },
+            "text_html_to_text" to Provider { HtmlToTextTool() },
+            "text_extractor" to Provider { TextExtractorTool() },
+            "text_find_replace" to Provider { FindReplaceTool() },
+            "text_diff" to Provider { TextDiffTool() },
+            "data_csv_to_json" to Provider { CsvToJsonTool() },
+            "data_json_to_csv" to Provider { JsonToCsvTool() },
+            "data_csv_viewer" to Provider { CsvViewerTool() },
+            "data_csv_cleaner" to Provider { CsvCleanerTool() },
+            "data_csv_merge" to Provider { CsvMergerTool() },
+            "data_csv_split" to Provider { CsvSplitterTool(saf) },
+            "data_json_viewer" to Provider { JsonTreeViewerTool() },
+            "data_validate" to Provider { DataValidationTool() },
+            "data_sql_insert" to Provider { SqlInsertGeneratorTool() },
+            "audio_trim" to Provider { AudioTrimTool(ctx, saf) },
+            "audio_convert" to Provider { AudioConvertTool(ctx, saf) },
+            "audio_metadata" to Provider { AudioMetadataTool(ctx) },
+            "audio_speed" to Provider { AudioSpeedTool(ctx, saf) },
+            "audio_volume" to Provider { AudioVolumeTool(ctx, saf) },
+            "audio_waveform" to Provider { AudioWaveformTool(ctx, saf) },
+            "video_compress" to Provider { VideoCompressTool(ctx, saf) },
+            "video_trim" to Provider { VideoTrimTool(ctx, saf) },
+            "video_convert" to Provider { VideoConvertTool(ctx, saf) },
+            "video_metadata" to Provider { VideoMetadataTool(ctx) },
+            "video_thumbnail" to Provider { VideoThumbnailTool(ctx, saf) },
+            "video_to_gif" to Provider { VideoToGifTool(ctx, saf) },
+            "gif_frames" to Provider { GifFrameExtractorTool(saf) },
+            "util_unit" to Provider { UnitConverterTool() },
+            "util_temperature" to Provider { TemperatureConverterTool() },
+            "util_currency" to Provider { CurrencyConverterTool() },
+            "util_percent" to Provider { PercentageCalculatorTool() },
+            "util_age" to Provider { AgeCalculatorTool() },
+            "util_date" to Provider { DateCalculatorTool() },
+            "util_stopwatch" to Provider { StopwatchTimerTool() },
+            "util_calculator" to Provider { CalculatorTool() },
+            "util_qr_scan" to Provider { QrScannerTool(saf) },
+            "util_rng" to Provider { RandomNumberGeneratorTool() },
+            "files_zip" to Provider { ZipArchiveTool(saf) },
+            "files_inspector" to Provider { FileInspectorTool(saf) }
+        )
+
+        val registry = ToolRegistry(allDescriptors.toSet(), providers)
+        assertEquals(104, registry.count())
+        assertEquals(104, providers.size)
+
+        allDescriptors.forEach { descriptor ->
+            val tool = registry.getTool(descriptor.id)
+            assertNotNull("Missing tool provider for ${descriptor.id}", tool)
+            assertEquals(descriptor.id, tool!!.definition.id)
+            assertFalse(
+                "Placeholder class detected for ${descriptor.id}: ${tool::class.java.simpleName}",
+                tool::class.java.simpleName.contains("Placeholder", ignoreCase = true)
+            )
+        }
+
+        val calcTool = registry.getTool("util_calculator")!!
+        val calcOk = calcTool.execute(ToolExecutionRequest(textInput = "2+2"))
+        assertTrue(calcOk is ToolExecutionResult.TextOutput)
+        assertEquals("4", (calcOk as ToolExecutionResult.TextOutput).text)
+        val calcDivZero = calcTool.execute(ToolExecutionRequest(textInput = "1/0"))
+        assertEquals(ToolExecutionResult.Error("Math error"), calcDivZero)
+
+        val stopwatchTool = registry.getTool("util_stopwatch")!!
+        val stopwatchDefault = stopwatchTool.execute(ToolExecutionRequest())
+        assertTrue(stopwatchDefault is ToolExecutionResult.TextOutput)
+        val stopwatchText = (stopwatchDefault as ToolExecutionResult.TextOutput).text
+        assertTrue(stopwatchText.contains("05:00.0"))
+        assertTrue(stopwatchText.contains("00:00.0"))
+
+        val qrScanTool = registry.getTool("util_qr_scan")!!
+        val qrMissing = qrScanTool.execute(ToolExecutionRequest())
+        assertEquals(
+            ToolExecutionResult.Error("Select an image or use the live camera scanner"),
+            qrMissing
+        )
+
+        val qrGenTool = registry.getTool("dev_qr_gen")!!
+        val generated = qrGenTool.execute(ToolExecutionRequest(textInput = "https://zelton.local/qa"))
+        assertTrue(generated is ToolExecutionResult.FileOutput)
+        val qrFile = File((generated as ToolExecutionResult.FileOutput).files.first().filePath)
+        try {
+            val decoded = qrScanTool.execute(ToolExecutionRequest(inputUris = listOf("file://${qrFile.absolutePath}")))
+            assertTrue(decoded is ToolExecutionResult.TextOutput)
+            assertEquals("https://zelton.local/qa", (decoded as ToolExecutionResult.TextOutput).text)
+        } finally {
+            saf.clearAllCachedFiles()
+        }
     }
 }

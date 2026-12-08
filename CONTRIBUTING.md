@@ -14,5 +14,5 @@ Zelton is a local-first, modular Android utility suite. Every utility listed in 
 ## Verification Before PR
 
 ```bash
-./gradlew testDebugUnitTest lintDebug :app:assembleDebug
+./gradlew :domain:test testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```

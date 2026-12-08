@@ -7,28 +7,28 @@
 - **Clean Multi-Module Boundaries**: Each tool category and each UI screen is isolated in its own Gradle module.
 - **Memory & Storage Safety**: Bitmaps decode with `inSampleSize` bounding, SAF URIs stream via `ContentResolver`, and temporary working files are cleared automatically after execution (configurable in Settings).
 
-## 2. Module Dependency Graph
+## 2. Module Dependency Graph (20 Gradle Modules)
 
 ```text
 :app
- ├── :navigation
- │    ├── :feature:home
- │    ├── :feature:explore
- │    ├── :feature:tool
- │    ├── :feature:library
- │    └── :feature:settings
- ├── :data (Room + DataStore)
+ ├── :navigation (depends on :domain, :designsystem, :feature:*)
+ │    ├── :feature:home (depends on :domain, :core, :designsystem)
+ │    ├── :feature:explore (depends on :domain, :designsystem)
+ │    ├── :feature:tool (depends on :domain, :core, :designsystem)
+ │    ├── :feature:library (depends on :domain, :core, :designsystem)
+ │    └── :feature:settings (depends on :domain, :core, :designsystem)
+ ├── :data (Room + DataStore; depends on :domain, :core)
  ├── :designsystem (Material 3 dark-first theme, components, logo)
- ├── :core (DispatcherProvider, SafFileHelper)
+ ├── :core (DispatcherProvider, SafFileHelper; depends on :domain)
  ├── :domain (ToolDefinition, ZeltonTool, ToolRegistry, Repository interfaces)
- └── :tools:*
+ └── :tools:* (each depends on :domain, :core)
       ├── :tools:text
-      ├── :tools:developer (depends on :tools:text)
-      ├── :tools:data (depends on :tools:developer)
+      ├── :tools:developer (also depends on :tools:text)
+      ├── :tools:data (also depends on :tools:developer)
       ├── :tools:image
-      ├── :tools:pdf (depends on :tools:image)
+      ├── :tools:pdf (also depends on :tools:image)
       ├── :tools:audio
-      ├── :tools:video (depends on :tools:image)
+      ├── :tools:video (also depends on :tools:image)
       ├── :tools:utilities
       └── :tools:files
 ```

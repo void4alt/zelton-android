@@ -86,7 +86,7 @@ Zelton adapts this utility-suite concept into a **native Android 8.0+ (API 26+) 
   - Output: Preview + stats + line/column error diagnostics + Clipboard copy + SAF `ACTION_CREATE_DOCUMENT` export + Android Sharesheet (`Intent.ACTION_SEND`).
 - **Image Tools**:
   - Input: SAF `PickVisualMedia` / `ACTION_OPEN_DOCUMENT` (`image/*`) or incoming `ACTION_SEND` share intent.
-  - Processing: Sampled preview decoding (`BitmapFactory.Options.inSampleSize`) to avoid OOM on mid-range devices; full-resolution processing on `Dispatchers.Default` / `WorkManager`; EXIF read/strip via `androidx.exifinterface.media.ExifInterface`.
+  - Processing: Sampled preview decoding (`BitmapFactory.Options.inSampleSize`) to avoid OOM on mid-range devices; full-resolution processing on `Dispatchers.Default`; EXIF read/strip via `androidx.exifinterface.media.ExifInterface`.
   - Output: Before/after dimensions & byte delta, preview thumbnail, save to `MediaStore` / SAF, share via `FileProvider`.
 - **PDF Tools**:
   - Input: Single or multiple SAF PDF URIs (`application/pdf`), copied safely to app-scoped cache during processing and deleted in `finally` blocks.
@@ -95,13 +95,13 @@ Zelton adapts this utility-suite concept into a **native Android 8.0+ (API 26+) 
 - **Audio & Video Tools**:
   - Input: SAF audio/video URIs (`audio/*`, `video/*`).
   - Processing: `MediaMetadataRetriever` for metadata & thumbnails; `MediaExtractor` / `MediaMuxer` / PCM WAV DSP for audio trim, WAV conversion, waveform peaks, volume/speed; `androidx.media3:media3-transformer` for hardware-accelerated video trim/resize/transcode; pure Kotlin/Android GIF encoder/decoder for GIF tools.
-  - Background: Long operations run via `WorkManager` (`CoroutineWorker`) with progress Flow updates.
+  - Background: Long operations run in `ToolViewModel` on `Dispatchers.Default` with progress callbacks (`(Float, String) -> Unit`); `ZeltonApplication` also initializes `HiltWorkerFactory` for `WorkManager` support.
 
 ---
 
 ## 5. Native Android Adaptations & Limitations
 
-1. **Mobile-First Navigation**: Replaced Jellykit's persistent desktop sidebar with adaptive Material 3 navigation: bottom bar (`Home`, `Explore`, `Library`, `Settings`) on phones (`< 600dp`), navigation rail on tablets, and full-screen modal search sheet on `Home` and `Explore`.
+1. **Mobile-First Navigation**: Replaced Jellykit's persistent desktop sidebar with adaptive Material 3 navigation: bottom bar (`Home`, `Explore`, `Library`, `Settings`) on phones (`< 600dp`), navigation rail on tablets (`>= 600dp`), and inline live search on `Home` and `Explore` (plus a `ModalBottomSheet` for Universal File Import routing).
 2. **Scoped Storage & Memory Safety**: Android 8–15 scoped storage requires SAF `ContentResolver` streams instead of raw filesystem paths; large bitmaps and multi-page PDFs use `inSampleSize` previews and explicit `recycle()` / stream closing to stay stable on mid-range 4 GB RAM devices.
 3. **True Offline vs. Explicit Online Features**:
    - **100% Offline**: All Text, Developer (except sending live HTTP requests), Data, Image, PDF, Files, Audio, Video, and Utility calculators/timers/QR tools run completely offline.
@@ -123,4 +123,4 @@ Zelton adapts this utility-suite concept into a **native Android 8.0+ (API 26+) 
 - **UI & Integration Tests**:
   - Compose UI tests verifying Home search, Explore category/sort/favorite filters, Tool execution + export/reset/error states, Library history persistence/clear, and Settings theme/storage controls.
 - **Build & Lint Verification**:
-  - `./gradlew testDebugUnitTest lintDebug assembleDebug` must pass cleanly locally and in GitHub Actions before release.
+  - `./gradlew :domain:test testDebugUnitTest :app:lintDebug :app:assembleDebug` must pass cleanly locally and in GitHub Actions before release.

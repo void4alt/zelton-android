@@ -2,7 +2,7 @@
 
 Status legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Verified`
 
-Summary: **104 implemented tools** (`90 Verified` via automated JVM/Robolectric tests, `1 Tested` WAV PCM writer, `13 Implemented` Media3/CameraX tools compiled & linted awaiting physical device/emulator execution).
+Summary: **104 implemented tools** (`93 Verified` via automated JVM/Robolectric tests, `11 Tested` Audio/Video validation, WAV PCM & error-handling paths verified in `AudioToolsTest`/`VideoToolsTest` with full Media3/MediaCodec/MediaMetadataRetriever hardware execution awaiting physical Android device/emulator).
 
 | Category | Tool ID | Tool Name | Status | Notes |
 |---|---|---|---|---|
@@ -85,28 +85,28 @@ Summary: **104 implemented tools** (`90 Verified` via automated JVM/Robolectric 
 | Data | `data_json_viewer` | JSON Tree Explorer | Verified | `DataToolsTest` |
 | Data | `data_validate` | Data Validation | Verified | `DataToolsTest` |
 | Data | `data_sql_insert` | SQL INSERT Generator | Verified | `DataToolsTest` |
-| Audio | `audio_trim` | Audio Trimmer | Implemented | Media3 Transformer; requires Android device/emulator |
-| Audio | `audio_convert` | Audio Converter | Tested | WAV PCM writer verified in `AudioToolsTest`; MediaCodec requires device/emulator |
-| Audio | `audio_metadata` | Audio Metadata Viewer | Implemented | MediaMetadataRetriever; requires Android device/emulator |
-| Audio | `audio_speed` | Audio Speed Adjustment | Implemented | Media3 SonicAudioProcessor; requires Android device/emulator |
-| Audio | `audio_volume` | Audio Volume Adjustment | Implemented | MediaCodec PCM DSP; requires Android device/emulator |
-| Audio | `audio_waveform` | Audio Waveform Viewer | Implemented | MediaCodec PCM waveform PNG; requires Android device/emulator |
-| Video | `video_compress` | Video Compressor | Implemented | Media3 Transformer; requires Android device/emulator |
-| Video | `video_trim` | Video Trimmer | Implemented | Media3 Transformer; requires Android device/emulator |
-| Video | `video_convert` | Video Converter | Implemented | Media3 Transformer; requires Android device/emulator |
-| Video | `video_metadata` | Video Metadata Viewer | Implemented | MediaMetadataRetriever; requires Android device/emulator |
-| Video | `video_thumbnail` | Video Thumbnail Extractor | Implemented | MediaMetadataRetriever; requires Android device/emulator |
-| Video | `video_to_gif` | GIF Creator | Verified | `GifCodecTest` verifies GIF89a encoding |
-| Video | `gif_frames` | GIF Frame Extractor | Verified | `GifCodecTest` verifies GIF89a decoding |
+| Audio | `audio_trim` | Audio Trimmer | Tested | Bounds/error validation verified in AudioToolsTest; Media3 Transformer execution requires Android device/emulator |
+| Audio | `audio_convert` | Audio Converter | Tested | WAV PCM writer & error paths verified in AudioToolsTest; MediaCodec decode requires device/emulator |
+| Audio | `audio_metadata` | Audio Metadata Viewer | Tested | Error/missing-input paths verified in AudioToolsTest; MediaMetadataRetriever requires device/emulator |
+| Audio | `audio_speed` | Audio Speed Adjustment | Tested | Speed validation & error paths verified in AudioToolsTest; Media3 Sonic execution requires device/emulator |
+| Audio | `audio_volume` | Audio Volume Adjustment | Tested | Gain validation & error paths verified in AudioToolsTest; MediaCodec PCM DSP requires device/emulator |
+| Audio | `audio_waveform` | Audio Waveform Viewer | Tested | Error/cleanup paths verified in AudioToolsTest; MediaCodec PCM decode requires device/emulator |
+| Video | `video_compress` | Video Compressor | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Video | `video_trim` | Video Trimmer | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Video | `video_convert` | Video Converter | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Video | `video_metadata` | Video Metadata Viewer | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Video | `video_thumbnail` | Video Thumbnail Extractor | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Video | `video_to_gif` | GIF Creator | Verified | GifCodecTest (GIF89a encoding) & VideoToolsTest (validation/cleanup) |
+| Video | `gif_frames` | GIF Frame Extractor | Verified | GifCodecTest & VideoToolsTest (multi-frame GIF89a extraction & corrupt/budget guards) |
 | Utilities | `util_unit` | Unit Converter | Verified | `UtilityToolsTest` |
 | Utilities | `util_temperature` | Temperature Converter | Verified | `UtilityToolsTest` |
 | Utilities | `util_currency` | Currency Converter | Verified | `UtilityToolsTest` (offline/manual rate; live sync optional) |
 | Utilities | `util_percent` | Percentage Calculator | Verified | `UtilityToolsTest` |
 | Utilities | `util_age` | Age Calculator | Verified | `UtilityToolsTest` |
 | Utilities | `util_date` | Date Calculator | Verified | `UtilityToolsTest` |
-| Utilities | `util_stopwatch` | Stopwatch & Timer | Verified | `ZeltonAppTest` (`StopwatchTimerPanel`) |
-| Utilities | `util_qr_scan` | QR Scanner | Implemented | Interactive CameraX + ZXing panel; requires physical camera |
-| Utilities | `util_calculator` | Calculator | Verified | `ZeltonAppTest` (`evaluateMathExpression` & `CalculatorPanel`) |
+| Utilities | `util_stopwatch` | Stopwatch & Timer | Verified | StopwatchTimerTool & StopwatchTimerPanel (UtilityToolsTest, ZeltonAppTest) |
+| Utilities | `util_qr_scan` | QR Scanner | Verified | Image QR decoding verified in UtilityToolsTest & ZeltonAppTest; live CameraX scanner requires physical camera |
+| Utilities | `util_calculator` | Calculator | Verified | CalculatorTool, MathExpressionEvaluatorTest & CalculatorPanel (UtilityToolsTest, ZeltonAppTest) |
 | Utilities | `util_rng` | Random Number Generator | Verified | `UtilityToolsTest` |
 | Files | `files_zip` | ZIP Creator & Extractor | Verified | `FileToolsTest` |
 | Files | `files_inspector` | File Inspector & Checksum | Verified | `FileToolsTest` |

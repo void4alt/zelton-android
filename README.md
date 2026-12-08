@@ -23,7 +23,7 @@ Zelton provides **104 genuine, on-device utilities** across **9 categories** (Im
 | PDF | `:tools:pdf` | 12 | Merge, Split, Rotate, Compress, PDF-to-Images, Images-to-PDF, Extract Text, Metadata Viewer/Strip, Reorder Pages, Delete Pages, Watermark, Page Counter |
 | Developer | `:tools:developer` | 24 | JSON Formatter/Validator/Minifier, XML/YAML/SQL/HTML/CSS/JS Formatters, Base64, URL, JWT Decoder, UUID v4/v7, Regex Tester, Hash (MD5/SHA-1/256/512), Timestamp, Color Converter, Markdown Editor, Diff, HTTP Request Builder, QR Generator, Password Generator |
 | Text | `:tools:text` | 13 | Word/Char Counter, Case Converter, Text Cleaner, Duplicate Line Remover, Sorter, Reverser, Reading Time, Lorem Ipsum, Markdown Converter, HTML-to-Text, Extractor, Find & Replace, Text Diff |
-| Data | `:tools:data` | 9 | CSV↔JSON, CSV Viewer, CSV Cleaner, CSV Merger, CSV Splitter, JSON Tree Explorer, Data Validation, SQL INSERT Generator |
+| Data | `:tools:data` | 9 | CSV to JSON, JSON to CSV, CSV Viewer, CSV Cleaner, CSV Merger, CSV Splitter, JSON Tree Explorer, Data Validation, SQL INSERT Generator |
 | Audio | `:tools:audio` | 6 | Trimmer, Converter (WAV/M4A), Metadata Viewer, Speed Adjustment, Volume Adjustment, Waveform Viewer |
 | Video | `:tools:video` | 7 | Compressor, Trimmer, Converter (H.264/H.265), Metadata Viewer, Thumbnail Extractor, GIF Creator, GIF Frame Extractor |
 | Utilities | `:tools:utilities` | 10 | Unit Converter, Temperature Converter, Currency Converter, Percentage, Age, Date, Stopwatch & Timer, QR Scanner, Scientific Calculator, Random Number Generator |
@@ -35,7 +35,7 @@ See [docs/TOOL_CATALOGUE.md](docs/TOOL_CATALOGUE.md) and [docs/PROGRESS.md](docs
 
 - **Language & UI**: Kotlin 2.0, Jetpack Compose, Material 3, Adaptive Navigation
 - **Architecture**: Clean multi-module architecture (`app`, `core`, `designsystem`, `domain`, `data`, `navigation`, `feature/*`, `tools/*`)
-- **DI & Async**: Dagger Hilt, Kotlin Coroutines & Flow, WorkManager
+- **DI & Async**: Dagger Hilt, Kotlin Coroutines & Flow (with WorkManager `HiltWorkerFactory` configured)
 - **Persistence**: Room Database, Preferences DataStore
 - **Media & Documents**: Android Storage Access Framework, Media3 Transformer, MediaCodec/PCM, PdfBox-Android, ZXing Core, CameraX, ExifInterface, Coil, OkHttp (optional live HTTP/FX)
 - **Min SDK**: 26 (Android 8.0) · **Target SDK**: 35
@@ -60,7 +60,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/REFERENCE_ANALYSIS.md
 ```bash
 git clone https://github.com/void4alt/zelton-android.git
 cd zelton-android
-./gradlew testDebugUnitTest lintDebug :app:assembleDebug
+./gradlew :domain:test testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 Debug APK output path:
