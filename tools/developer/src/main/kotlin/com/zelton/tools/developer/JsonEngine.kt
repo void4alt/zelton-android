@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.util.TreeMap
 
 data class JsonStats(
     val depth: Int,
@@ -21,13 +20,19 @@ sealed interface JsonParseOutcome {
 }
 
 object JsonEngine {
+    private const val MAX_JSON_CHARS = 5_000_000
     private val strictJson = Json { isLenient = false }
 
     fun parse(input: String): JsonParseOutcome {
         if (input.isBlank()) return JsonParseOutcome.Invalid("JSON input is empty", 1, 1)
+        if (input.length > MAX_JSON_CHARS) {
+            return JsonParseOutcome.Invalid("JSON input exceeds maximum supported size (5 MB)", 1, 1)
+        }
         return try {
             val el = strictJson.parseToJsonElement(input)
             JsonParseOutcome.Valid(el, computeStats(el))
+        } catch (e: StackOverflowError) {
+            JsonParseOutcome.Invalid("JSON nesting depth exceeds supported limit", 1, 1)
         } catch (e: Exception) {
             val (line, col, cleanMsg) = extractLocation(e.message.orEmpty(), input)
             JsonParseOutcome.Invalid(cleanMsg, line, col)
@@ -36,60 +41,81 @@ object JsonEngine {
 
     fun format(element: JsonElement, indent: String = "  ", sortKeys: Boolean = false): String {
         val sb = StringBuilder()
-        writeElement(element, sb, indent, 0, sortKeys)
+        writeFormatted(element, sb, indent, sortKeys, pretty = true)
         return sb.toString()
     }
 
     fun minify(element: JsonElement, sortKeys: Boolean = false): String {
-        val sorted = if (sortKeys) sortElement(element) else element
-        return sorted.toString()
+        val sb = StringBuilder()
+        writeFormatted(element, sb, "", sortKeys, pretty = false)
+        return sb.toString()
     }
 
-    private fun sortElement(el: JsonElement): JsonElement = when (el) {
-        is JsonObject -> JsonObject(TreeMap(el.mapValues { sortElement(it.value) }))
-        is JsonArray -> JsonArray(el.map { sortElement(it) })
-        else -> el
+    private sealed interface WriteTask {
+        data class Node(val element: JsonElement, val depth: Int) : WriteTask
+        data class Literal(val text: String) : WriteTask
     }
 
-    private fun writeElement(
-        el: JsonElement,
+    private fun writeFormatted(
+        root: JsonElement,
         sb: StringBuilder,
         indent: String,
-        depth: Int,
-        sortKeys: Boolean
+        sortKeys: Boolean,
+        pretty: Boolean
     ) {
-        when (el) {
-            is JsonPrimitive -> sb.append(el.toString())
-            is JsonObject -> {
-                if (el.isEmpty()) {
-                    sb.append("{}")
-                    return
+        val stack = ArrayDeque<WriteTask>()
+        stack.addLast(WriteTask.Node(root, 0))
+        while (stack.isNotEmpty()) {
+            when (val task = stack.removeLast()) {
+                is WriteTask.Literal -> sb.append(task.text)
+                is WriteTask.Node -> when (val el = task.element) {
+                    is JsonPrimitive -> sb.append(el.toString())
+                    is JsonObject -> {
+                        if (el.isEmpty()) {
+                            sb.append("{}")
+                            continue
+                        }
+                        val entries = if (sortKeys) el.entries.sortedBy { it.key } else el.entries.toList()
+                        val depth = task.depth
+                        sb.append(if (pretty) "{\n" else "{")
+                        stack.addLast(WriteTask.Literal(if (pretty) indent.repeat(depth) + "}" else "}"))
+                        for (idx in entries.lastIndex downTo 0) {
+                            val (k, v) = entries[idx]
+                            val suffix = if (idx < entries.lastIndex) {
+                                if (pretty) ",\n" else ","
+                            } else {
+                                if (pretty) "\n" else ""
+                            }
+                            if (suffix.isNotEmpty()) stack.addLast(WriteTask.Literal(suffix))
+                            stack.addLast(WriteTask.Node(v, depth + 1))
+                            val prefix = if (pretty) {
+                                indent.repeat(depth + 1) + JsonPrimitive(k).toString() + ": "
+                            } else {
+                                JsonPrimitive(k).toString() + ":"
+                            }
+                            stack.addLast(WriteTask.Literal(prefix))
+                        }
+                    }
+                    is JsonArray -> {
+                        if (el.isEmpty()) {
+                            sb.append("[]")
+                            continue
+                        }
+                        val depth = task.depth
+                        sb.append(if (pretty) "[\n" else "[")
+                        stack.addLast(WriteTask.Literal(if (pretty) indent.repeat(depth) + "]" else "]"))
+                        for (idx in el.lastIndex downTo 0) {
+                            val suffix = if (idx < el.lastIndex) {
+                                if (pretty) ",\n" else ","
+                            } else {
+                                if (pretty) "\n" else ""
+                            }
+                            if (suffix.isNotEmpty()) stack.addLast(WriteTask.Literal(suffix))
+                            stack.addLast(WriteTask.Node(el[idx], depth + 1))
+                            if (pretty) stack.addLast(WriteTask.Literal(indent.repeat(depth + 1)))
+                        }
+                    }
                 }
-                val entries = if (sortKeys) el.entries.sortedBy { it.key } else el.entries.toList()
-                sb.append("{\n")
-                entries.forEachIndexed { idx, (k, v) ->
-                    sb.append(indent.repeat(depth + 1))
-                    sb.append(JsonPrimitive(k).toString())
-                    sb.append(": ")
-                    writeElement(v, sb, indent, depth + 1, sortKeys)
-                    if (idx < entries.lastIndex) sb.append(',')
-                    sb.append('\n')
-                }
-                sb.append(indent.repeat(depth)).append('}')
-            }
-            is JsonArray -> {
-                if (el.isEmpty()) {
-                    sb.append("[]")
-                    return
-                }
-                sb.append("[\n")
-                el.forEachIndexed { idx, item ->
-                    sb.append(indent.repeat(depth + 1))
-                    writeElement(item, sb, indent, depth + 1, sortKeys)
-                    if (idx < el.lastIndex) sb.append(',')
-                    sb.append('\n')
-                }
-                sb.append(indent.repeat(depth)).append(']')
             }
         }
     }
@@ -100,22 +126,24 @@ object JsonEngine {
         var objects = 0
         var arrays = 0
         var values = 0
-        fun walk(node: JsonElement, d: Int) {
+        val stack = ArrayDeque<Pair<JsonElement, Int>>()
+        stack.addLast(el to 1)
+        while (stack.isNotEmpty()) {
+            val (node, d) = stack.removeLast()
             if (d > maxDepth) maxDepth = d
             when (node) {
                 is JsonObject -> {
                     objects++
                     keys += node.size
-                    node.values.forEach { walk(it, d + 1) }
+                    node.values.forEach { stack.addLast(it to d + 1) }
                 }
                 is JsonArray -> {
                     arrays++
-                    node.forEach { walk(it, d + 1) }
+                    node.forEach { stack.addLast(it to d + 1) }
                 }
                 is JsonPrimitive -> values++
             }
         }
-        walk(el, 1)
         return JsonStats(maxDepth, keys, objects, arrays, values)
     }
 

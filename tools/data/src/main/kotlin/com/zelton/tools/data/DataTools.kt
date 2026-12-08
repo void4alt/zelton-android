@@ -21,6 +21,9 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,6 +31,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import java.io.File
 import javax.inject.Inject
 
 object DataDescriptors {
@@ -236,6 +240,8 @@ class CsvToJsonTool @Inject constructor() : ZeltonTool {
                 mimeType = "application/json",
                 stats = listOf(StatItem("Rows", (if (hasHeader) rows.size - 1 else rows.size).coerceAtLeast(0).toString()))
             )
+        } catch (e: CsvParseException) {
+            ToolExecutionResult.Error(e.message ?: "CSV parse error", e.line, e.column)
         } catch (e: Exception) {
             ToolExecutionResult.Error(e.message ?: "CSV parse error")
         }
@@ -325,19 +331,25 @@ class JsonToCsvTool @Inject constructor() : ZeltonTool {
 class CsvViewerTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.csvViewer
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        if (request.textInput.isBlank()) return ToolExecutionResult.Error("Enter CSV input")
         val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
         val rows = try {
             CsvCodec.parse(request.textInput, delim)
+        } catch (e: CsvParseException) {
+            return ToolExecutionResult.Error(e.message ?: "Invalid CSV", e.line, e.column)
         } catch (e: Exception) {
             return ToolExecutionResult.Error(e.message ?: "Invalid CSV")
         }
         if (rows.isEmpty()) return ToolExecutionResult.Error("No CSV rows found")
-        val colCount = rows.maxOf { it.size }
+        val normalizedRows = rows.map { row ->
+            row.map { cell -> cell.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ') }
+        }
+        val colCount = normalizedRows.maxOf { it.size }
         val widths = IntArray(colCount) { c ->
-            rows.maxOf { r -> r.getOrElse(c) { "" }.length }.coerceIn(3, 28)
+            normalizedRows.maxOf { r -> r.getOrElse(c) { "" }.length }.coerceIn(3, 28)
         }
         val preview = buildString {
-            rows.take(100).forEachIndexed { rIdx, row ->
+            normalizedRows.take(100).forEachIndexed { rIdx, row ->
                 val line = (0 until colCount).joinToString(" | ") { c ->
                     val valStr = row.getOrElse(c) { "" }.take(28)
                     valStr.padEnd(widths[c])
@@ -347,13 +359,13 @@ class CsvViewerTool @Inject constructor() : ZeltonTool {
                     appendLine(widths.joinToString("-+-") { "-".repeat(it) })
                 }
             }
-            if (rows.size > 100) append("… (${rows.size - 100} more rows)")
+            if (normalizedRows.size > 100) append("… (${normalizedRows.size - 100} more rows)")
         }
-        val emptyCells = rows.drop(1).sumOf { r -> r.count { it.isBlank() } }
+        val emptyCells = normalizedRows.drop(1).sumOf { r -> r.count { it.isBlank() } }
         return ToolExecutionResult.TextOutput(
             text = preview.trimEnd(),
             stats = listOf(
-                StatItem("Rows", (rows.size - 1).coerceAtLeast(0).toString()),
+                StatItem("Rows", (normalizedRows.size - 1).coerceAtLeast(0).toString()),
                 StatItem("Columns", colCount.toString()),
                 StatItem("Empty Cells", emptyCells.toString())
             )
@@ -364,11 +376,15 @@ class CsvViewerTool @Inject constructor() : ZeltonTool {
 class CsvCleanerTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.csvCleaner
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        if (request.textInput.isBlank()) return ToolExecutionResult.Error("Enter CSV input")
+        val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
         val trim = request.optionBoolean("trim", true)
         val dropEmpty = request.optionBoolean("dropEmpty", true)
         val dedup = request.optionBoolean("dedup", true)
         val rows = try {
-            CsvCodec.parse(request.textInput)
+            CsvCodec.parse(request.textInput, delim)
+        } catch (e: CsvParseException) {
+            return ToolExecutionResult.Error(e.message ?: "Invalid CSV", e.line, e.column)
         } catch (e: Exception) {
             return ToolExecutionResult.Error(e.message ?: "Invalid CSV")
         }
@@ -380,7 +396,7 @@ class CsvCleanerTool @Inject constructor() : ZeltonTool {
             cleaned = listOf(header) + body
         }
         return ToolExecutionResult.TextOutput(
-            text = CsvCodec.format(cleaned),
+            text = CsvCodec.format(cleaned, delim),
             extension = "csv",
             mimeType = "text/csv",
             stats = listOf(StatItem("Before", "${rows.size} rows"), StatItem("After", "${cleaned.size} rows"))
@@ -391,15 +407,25 @@ class CsvCleanerTool @Inject constructor() : ZeltonTool {
 class CsvMergerTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.csvMerger
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        if (request.textInput.isBlank()) return ToolExecutionResult.Error("Primary CSV is empty")
+        val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
         val second = request.optionString("secondCsv", "")
-        val r1 = runCatching { CsvCodec.parse(request.textInput) }.getOrElse {
-            return ToolExecutionResult.Error("Primary CSV error: ${it.message}")
+        val r1 = try {
+            CsvCodec.parse(request.textInput, delim)
+        } catch (e: CsvParseException) {
+            return ToolExecutionResult.Error("Primary CSV error: ${e.message}", e.line, e.column)
+        } catch (e: Exception) {
+            return ToolExecutionResult.Error("Primary CSV error: ${e.message}")
         }
-        val r2 = runCatching { CsvCodec.parse(second) }.getOrElse {
-            return ToolExecutionResult.Error("Second CSV error: ${it.message}")
+        val r2 = try {
+            CsvCodec.parse(second, delim)
+        } catch (e: CsvParseException) {
+            return ToolExecutionResult.Error("Second CSV error: ${e.message}", e.line, e.column)
+        } catch (e: Exception) {
+            return ToolExecutionResult.Error("Second CSV error: ${e.message}")
         }
         if (r1.isEmpty()) return ToolExecutionResult.Error("Primary CSV is empty")
-        if (r2.isEmpty()) return ToolExecutionResult.TextOutput(CsvCodec.format(r1), "csv", "text/csv")
+        if (r2.isEmpty()) return ToolExecutionResult.TextOutput(CsvCodec.format(r1, delim), "csv", "text/csv")
 
         val h1 = r1.first()
         val h2 = r2.first()
@@ -412,7 +438,7 @@ class CsvMergerTool @Inject constructor() : ZeltonTool {
         r1.drop(1).forEach { merged.add(project(it, h1)) }
         r2.drop(1).forEach { merged.add(project(it, h2)) }
         return ToolExecutionResult.TextOutput(
-            text = CsvCodec.format(merged),
+            text = CsvCodec.format(merged, delim),
             extension = "csv",
             mimeType = "text/csv",
             stats = listOf(StatItem("Merged Rows", (merged.size - 1).toString()), StatItem("Columns", allHeaders.size.toString()))
@@ -425,17 +451,38 @@ class CsvSplitterTool @Inject constructor(
 ) : ZeltonTool {
     override val definition = DataDescriptors.csvSplitter
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val rows = runCatching { CsvCodec.parse(request.textInput) }.getOrElse {
-            return ToolExecutionResult.Error("Invalid CSV: ${it.message}")
+        if (request.textInput.isBlank()) return ToolExecutionResult.Error("Enter CSV input")
+        val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
+        val rows = try {
+            CsvCodec.parse(request.textInput, delim)
+        } catch (e: CsvParseException) {
+            return ToolExecutionResult.Error("Invalid CSV: ${e.message}", e.line, e.column)
+        } catch (e: Exception) {
+            return ToolExecutionResult.Error("Invalid CSV: ${e.message}")
         }
         if (rows.size <= 1) return ToolExecutionResult.Error("Need header + at least 1 data row")
         val chunkSize = request.optionInt("rowsPerFile", 100).coerceAtLeast(1)
         val header = rows.first()
         val chunks = rows.drop(1).chunked(chunkSize)
-        val outFiles = chunks.mapIndexed { idx, part ->
-            val file = safFileHelper.createOutputFile("split_part_${idx + 1}.csv")
-            file.writeText(CsvCodec.format(listOf(header) + part))
-            GeneratedFile(file.absolutePath, file.name, "text/csv", file.length())
+        if (chunks.size > 500) {
+            return ToolExecutionResult.Error("Too many output chunks (${chunks.size}); increase rowsPerFile (max 500 files)")
+        }
+        val createdFiles = mutableListOf<File>()
+        val outFiles = try {
+            chunks.mapIndexed { idx, part ->
+                currentCoroutineContext().ensureActive()
+                onProgress((idx + 1).toFloat() / chunks.size, "Writing part ${idx + 1}/${chunks.size}…")
+                val file = safFileHelper.createOutputFile("split_part_${idx + 1}.csv")
+                createdFiles.add(file)
+                file.writeText(CsvCodec.format(listOf(header) + part, delim))
+                GeneratedFile(file.absolutePath, file.name, "text/csv", file.length())
+            }
+        } catch (e: CancellationException) {
+            createdFiles.forEach { it.delete() }
+            throw e
+        } catch (e: Exception) {
+            createdFiles.forEach { it.delete() }
+            return ToolExecutionResult.Error("Failed to write split CSV files: ${e.message ?: "I/O error"}")
         }
         return ToolExecutionResult.FileOutput(
             files = outFiles,
@@ -453,21 +500,29 @@ class JsonTreeViewerTool @Inject constructor() : ZeltonTool {
             is JsonParseOutcome.Valid -> p
         }
         val lines = mutableListOf<String>()
-        fun walk(name: String, el: JsonElement, depth: Int) {
+        val stack = ArrayDeque<Triple<String, JsonElement, Int>>()
+        stack.addLast(Triple("$", parsed.element, 0))
+        while (stack.isNotEmpty()) {
+            val (name, el, depth) = stack.removeLast()
             val indent = "  ".repeat(depth)
             when (el) {
                 is JsonObject -> {
                     lines.add("$indent$name {${el.size} keys}")
-                    el.forEach { (k, v) -> walk(k, v, depth + 1) }
+                    val entries = el.entries.toList()
+                    for (idx in entries.lastIndex downTo 0) {
+                        val (k, v) = entries[idx]
+                        stack.addLast(Triple(k, v, depth + 1))
+                    }
                 }
                 is JsonArray -> {
                     lines.add("$indent$name [${el.size} items]")
-                    el.forEachIndexed { i, v -> walk("[$i]", v, depth + 1) }
+                    for (idx in el.lastIndex downTo 0) {
+                        stack.addLast(Triple("[$idx]", el[idx], depth + 1))
+                    }
                 }
                 is JsonPrimitive -> lines.add("$indent$name: ${el.toString()}")
             }
         }
-        walk("$", parsed.element, 0)
         return ToolExecutionResult.TextOutput(
             text = lines.joinToString("\n"),
             stats = listOf(StatItem("Keys", parsed.stats.keys.toString()), StatItem("Depth", parsed.stats.depth.toString()))
@@ -479,6 +534,7 @@ class DataValidationTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.dataValidate
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val format = request.optionString("format", "Auto")
+        val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
         val trimmed = request.textInput.trim()
         if (trimmed.isEmpty()) return ToolExecutionResult.Error("Enter CSV or JSON data")
         val isJson = format == "JSON" || (format == "Auto" && (trimmed.startsWith("{") || trimmed.startsWith("[")))
@@ -491,8 +547,12 @@ class DataValidationTool @Inject constructor() : ZeltonTool {
                 )
             }
         } else {
-            val rows = runCatching { CsvCodec.parse(trimmed) }.getOrElse {
-                return ToolExecutionResult.Error("CSV parse error: ${it.message}")
+            val rows = try {
+                CsvCodec.parse(trimmed, delim)
+            } catch (e: CsvParseException) {
+                return ToolExecutionResult.Error("CSV parse error: ${e.message}", e.line, e.column)
+            } catch (e: Exception) {
+                return ToolExecutionResult.Error("CSV parse error: ${e.message}")
             }
             if (rows.isEmpty()) return ToolExecutionResult.Error("Empty CSV")
             val expectedCols = rows.first().size
@@ -513,28 +573,39 @@ class DataValidationTool @Inject constructor() : ZeltonTool {
 
 class SqlInsertGeneratorTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.sqlInsert
+    private val sqlNumberRegex = Regex("-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?")
+
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val table = request.optionString("tableName", "items").ifBlank { "items" }
-            .replace(Regex("[^A-Za-z0-9_]"), "_")
+        val table = sanitizeIdentifier(request.optionString("tableName", "items"), "items")
+        val delim = CsvCodec.delimiterChar(request.optionString("delimiter", "Comma"))
         val trimmed = request.textInput.trim()
         if (trimmed.isEmpty()) return ToolExecutionResult.Error("Enter CSV or JSON array")
 
-        val statements = if (trimmed.startsWith("[")) {
-            val el = (JsonEngine.parse(trimmed) as? JsonParseOutcome.Valid)?.element as? JsonArray
-                ?: return ToolExecutionResult.Error("Invalid JSON array")
+        val statements = if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+            val parsed = when (val p = JsonEngine.parse(trimmed)) {
+                is JsonParseOutcome.Invalid -> return ToolExecutionResult.Error(p.message, p.line, p.column)
+                is JsonParseOutcome.Valid -> p.element
+            }
+            val el = parsed as? JsonArray
+                ?: return ToolExecutionResult.Error("Expected a JSON array of objects")
             val objects = el.mapNotNull { it as? JsonObject }
             if (objects.isEmpty()) return ToolExecutionResult.Error("JSON array contains no objects")
-            val cols = objects.flatMap { it.keys }.distinct()
+            val rawKeys = objects.flatMap { it.keys }.distinct()
+            val sanitizedCols = rawKeys.mapIndexed { idx, k -> sanitizeIdentifier(k, "col_${idx + 1}") }
             objects.map { obj ->
-                val vals = cols.joinToString(", ") { c -> formatSqlJsonValue(obj[c]) }
-                "INSERT INTO $table (${cols.joinToString(", ")}) VALUES ($vals);"
+                val vals = rawKeys.joinToString(", ") { k -> formatSqlJsonValue(obj[k]) }
+                "INSERT INTO $table (${sanitizedCols.joinToString(", ")}) VALUES ($vals);"
             }
         } else {
-            val rows = runCatching { CsvCodec.parse(trimmed) }.getOrElse {
-                return ToolExecutionResult.Error("Invalid CSV: ${it.message}")
+            val rows = try {
+                CsvCodec.parse(trimmed, delim)
+            } catch (e: CsvParseException) {
+                return ToolExecutionResult.Error("Invalid CSV: ${e.message}", e.line, e.column)
+            } catch (e: Exception) {
+                return ToolExecutionResult.Error("Invalid CSV: ${e.message}")
             }
             if (rows.size < 2) return ToolExecutionResult.Error("Need CSV header + at least one row")
-            val cols = rows.first().map { it.trim().replace(Regex("[^A-Za-z0-9_]"), "_") }
+            val cols = rows.first().mapIndexed { idx, h -> sanitizeIdentifier(h, "col_${idx + 1}") }
             rows.drop(1).map { row ->
                 val vals = cols.indices.joinToString(", ") { idx -> formatSqlLiteral(row.getOrElse(idx) { "" }) }
                 "INSERT INTO $table (${cols.joinToString(", ")}) VALUES ($vals);"
@@ -548,14 +619,23 @@ class SqlInsertGeneratorTool @Inject constructor() : ZeltonTool {
         )
     }
 
+    private fun sanitizeIdentifier(raw: String, fallback: String): String {
+        val cleaned = raw.trim().replace(Regex("[^A-Za-z0-9_]"), "_")
+        return if (cleaned.isEmpty() || cleaned.all { it == '_' }) fallback else cleaned
+    }
+
+    private fun escapeSqlString(s: String): String =
+        s.replace("\u0000", "").replace("'", "''")
+
     private fun formatSqlJsonValue(el: JsonElement?): String {
         if (el == null || el is JsonNull) return "NULL"
         if (el is JsonPrimitive) {
-            if (el.isString) return "'${el.content.replace("'", "''")}'"
+            if (el.isString) return "'${escapeSqlString(el.content)}'"
             el.booleanOrNull?.let { return if (it) "TRUE" else "FALSE" }
-            return el.content
+            if (sqlNumberRegex.matches(el.content)) return el.content
+            return "'${escapeSqlString(el.content)}'"
         }
-        return "'${el.toString().replace("'", "''")}'"
+        return "'${escapeSqlString(el.toString())}'"
     }
 
     private fun formatSqlLiteral(raw: String): String {
@@ -563,8 +643,8 @@ class SqlInsertGeneratorTool @Inject constructor() : ZeltonTool {
         if (t.isEmpty() || t.equals("null", true)) return "NULL"
         if (t.equals("true", true)) return "TRUE"
         if (t.equals("false", true)) return "FALSE"
-        if (t.toDoubleOrNull() != null && !t.startsWith("0") || t == "0") return t
-        return "'${raw.replace("'", "''")}'"
+        if (sqlNumberRegex.matches(t)) return t
+        return "'${escapeSqlString(raw)}'"
     }
 }
 

@@ -331,7 +331,8 @@ class CaseConverterTool @Inject constructor() : ZeltonTool {
             return when (mode) {
                 "UPPERCASE" -> input.uppercase(Locale.ROOT)
                 "lowercase" -> input.lowercase(Locale.ROOT)
-                "Title Case" -> input.split(Regex("(\\s+)")).joinToString("") { part ->
+                "Title Case" -> Regex("\\s+|\\S+").findAll(input).joinToString("") { m ->
+                    val part = m.value
                     if (part.isBlank()) part else part.lowercase(Locale.ROOT)
                         .replaceFirstChar { it.titlecase(Locale.ROOT) }
                 }
@@ -423,7 +424,15 @@ class TextSorterTool @Inject constructor() : ZeltonTool {
         val sorted = when (order) {
             "A → Z" -> lines.sortedWith { a, b -> if (ignoreCase) a.compareTo(b, true) else a.compareTo(b) }
             "Z → A" -> lines.sortedWith { a, b -> if (ignoreCase) b.compareTo(a, true) else b.compareTo(a) }
-            "Numeric" -> lines.sortedBy { it.trim().toDoubleOrNull() ?: Double.MAX_VALUE }
+            "Numeric" -> lines.sortedWith(
+                compareBy<String> {
+                    val d = it.trim().toDoubleOrNull()
+                    if (d != null && d.isFinite()) 0 else 1
+                }.thenBy {
+                    val d = it.trim().toDoubleOrNull()
+                    if (d != null && d.isFinite()) d else 0.0
+                }
+            )
             "Length" -> lines.sortedBy { it.length }
             "Reverse" -> lines.reversed()
             "Shuffle" -> lines.shuffled()
@@ -575,7 +584,10 @@ class MarkdownConverterTool @Inject constructor() : ZeltonTool {
             s = s.replace(Regex("\\*\\*(.+?)\\*\\*"), "<strong>$1</strong>")
             s = s.replace(Regex("\\*(.+?)\\*"), "<em>$1</em>")
             s = s.replace(Regex("`([^`]+)`"), "<code>$1</code>")
-            s = s.replace(Regex("\\[([^\\]]+)]\\(([^)]+)\\)"), "<a href=\"$2\">$1</a>")
+            s = s.replace(Regex("\\[([^\\]]+)]\\(([^)]+)\\)")) { m ->
+                val href = m.groupValues[2].replace("\"", "&quot;")
+                "<a href=\"$href\">${m.groupValues[1]}</a>"
+            }
             return s
         }
 
@@ -613,7 +625,7 @@ class TextExtractorTool @Inject constructor() : ZeltonTool {
             "URLs" -> Regex("https?://[^\\s<>\"']+")
             "Emails" -> Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
             "Hashtags" -> Regex("#[A-Za-z0-9_]+")
-            "Mentions" -> Regex("@[A-Za-z0-9_]+")
+            "Mentions" -> Regex("(?<![A-Za-z0-9._%+-])@[A-Za-z0-9_]+")
             "Numbers" -> Regex("-?\\d+(?:\\.\\d+)?")
             else -> Regex("https?://[^\\s]+")
         }
@@ -626,6 +638,35 @@ class TextExtractorTool @Inject constructor() : ZeltonTool {
     }
 }
 
+class RegexBudgetExceededException(message: String) : RuntimeException(message)
+
+class BoundedCharSequence(
+    private val delegate: CharSequence,
+    private val maxSteps: Long = 2_000_000L,
+    private val timeoutMs: Long = 1_500L
+) : CharSequence {
+    private var steps = 0L
+    private val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+
+    override val length: Int get() = delegate.length
+
+    override fun get(index: Int): Char {
+        val s = ++steps
+        if (s > maxSteps) {
+            throw RegexBudgetExceededException("Regex evaluation aborted: pattern exceeded complexity budget")
+        }
+        if ((s and 0xFFF) == 0L && System.nanoTime() > deadlineNanos) {
+            throw RegexBudgetExceededException("Regex evaluation timed out")
+        }
+        return delegate[index]
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        delegate.subSequence(startIndex, endIndex)
+
+    override fun toString(): String = delegate.toString()
+}
+
 class FindReplaceTool @Inject constructor() : ZeltonTool {
     override val definition = TextDescriptors.findReplace
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
@@ -633,26 +674,52 @@ class FindReplaceTool @Inject constructor() : ZeltonTool {
         if (find.isEmpty()) {
             return ToolExecutionResult.Error("Enter a Find query in Options.")
         }
+        if (request.textInput.length > 2_000_000) {
+            return ToolExecutionResult.Error("Input exceeds maximum supported size (2M characters).")
+        }
         val replace = request.optionString("replace", "")
         val useRegex = request.optionBoolean("useRegex", false)
         val caseSensitive = request.optionBoolean("caseSensitive", true)
-        return try {
-            val regex = if (useRegex) {
-                if (caseSensitive) Regex(find) else Regex(find, RegexOption.IGNORE_CASE)
-            } else {
-                val opts = buildSet {
-                    add(RegexOption.LITERAL)
-                    if (!caseSensitive) add(RegexOption.IGNORE_CASE)
-                }
-                Regex(find, opts)
+        if (!useRegex) {
+            var count = 0
+            var idx = 0
+            while (idx <= request.textInput.length) {
+                val found = request.textInput.indexOf(find, idx, ignoreCase = !caseSensitive)
+                if (found < 0) break
+                count++
+                idx = found + find.length
             }
-            val matches = regex.findAll(request.textInput).count()
-            val out = if (useRegex) regex.replace(request.textInput, replace)
-            else request.textInput.replace(find, replace, ignoreCase = !caseSensitive)
-            ToolExecutionResult.TextOutput(
+            val out = request.textInput.replace(find, replace, ignoreCase = !caseSensitive)
+            return ToolExecutionResult.TextOutput(
                 text = out,
+                stats = listOf(StatItem("Replaced", count.toString()))
+            )
+        }
+        return try {
+            val flags = if (caseSensitive) 0 else java.util.regex.Pattern.CASE_INSENSITIVE
+            val pattern = java.util.regex.Pattern.compile(find, flags)
+            val matcher = pattern.matcher(BoundedCharSequence(request.textInput))
+            val sb = StringBuffer()
+            var matches = 0
+            while (matcher.find()) {
+                matches++
+                try {
+                    matcher.appendReplacement(sb, replace)
+                } catch (e: IllegalArgumentException) {
+                    return ToolExecutionResult.Error("Invalid replacement pattern: ${e.message}")
+                } catch (e: IndexOutOfBoundsException) {
+                    return ToolExecutionResult.Error("Invalid replacement group reference: ${e.message}")
+                }
+            }
+            matcher.appendTail(sb)
+            ToolExecutionResult.TextOutput(
+                text = sb.toString(),
                 stats = listOf(StatItem("Replaced", matches.toString()))
             )
+        } catch (e: RegexBudgetExceededException) {
+            ToolExecutionResult.Error(e.message ?: "Regex evaluation aborted")
+        } catch (e: StackOverflowError) {
+            ToolExecutionResult.Error("Regex pattern caused stack overflow on this input")
         } catch (e: Exception) {
             ToolExecutionResult.Error("Invalid regex: ${e.message}")
         }
@@ -664,6 +731,9 @@ class TextDiffTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val a = request.textInput.lines()
         val b = request.optionString("compareTo", "").lines()
+        if (a.size.toLong() * b.size.toLong() > 250_000L) {
+            return ToolExecutionResult.Error("Input too large for full LCS matrix diff (max ~500x500 lines).")
+        }
         val diffLines = computeLineDiff(a, b)
         val added = diffLines.count { it.startsWith("+ ") }
         val removed = diffLines.count { it.startsWith("- ") }
@@ -681,7 +751,7 @@ class TextDiffTool @Inject constructor() : ZeltonTool {
         fun computeLineDiff(a: List<String>, b: List<String>): List<String> {
             val n = a.size
             val m = b.size
-            if (n * m > 250_000) {
+            if (n.toLong() * m.toLong() > 250_000L) {
                 return listOf("Input too large for full LCS matrix diff (max ~500x500 lines).")
             }
             val dp = Array(n + 1) { IntArray(m + 1) }

@@ -16,7 +16,9 @@ import com.zelton.domain.model.ToolInputType
 import com.zelton.domain.model.ToolOption
 import com.zelton.domain.model.ToolOutputType
 import com.zelton.domain.model.ZeltonTool
+import com.zelton.tools.text.BoundedCharSequence
 import com.zelton.tools.text.MarkdownConverterTool
+import com.zelton.tools.text.RegexBudgetExceededException
 import com.zelton.tools.text.TextDiffTool
 import dagger.Binds
 import dagger.Module
@@ -26,12 +28,19 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.Buffer
+import org.xml.sax.ErrorHandler
 import org.xml.sax.InputSource
 import org.xml.sax.SAXParseException
+import java.io.File
 import java.io.StringReader
 import java.io.StringWriter
 import java.net.URLDecoder
@@ -46,7 +55,9 @@ import java.util.Base64
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
 import javax.inject.Inject
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
@@ -542,15 +553,28 @@ class JsonMinifierTool @Inject constructor() : ZeltonTool {
 class XmlFormatterTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.xmlFormat
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val raw = request.textInput.trim()
+        val raw = request.textInput.removePrefix("\uFEFF").trim()
         if (raw.isEmpty()) return ToolExecutionResult.Error("XML input is empty", 1, 1)
+        if (raw.length > 5_000_000) {
+            return ToolExecutionResult.Error("XML input exceeds maximum supported size (5 MB)", 1, 1)
+        }
         return try {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
             }
-            val builder = factory.newDocumentBuilder()
+            val builder = factory.newDocumentBuilder().apply {
+                setErrorHandler(object : ErrorHandler {
+                    override fun warning(exception: SAXParseException) {}
+                    override fun error(exception: SAXParseException) { throw exception }
+                    override fun fatalError(exception: SAXParseException) { throw exception }
+                })
+            }
             val doc = builder.parse(InputSource(StringReader(raw)))
-            val tf = TransformerFactory.newInstance().newTransformer()
+            val tfFactory = TransformerFactory.newInstance().apply {
+                runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            }
+            val tf = tfFactory.newTransformer()
             val mode = request.optionString("mode", "Pretty")
             if (mode == "Pretty") {
                 val indent = request.optionInt("indent", 2)
@@ -566,7 +590,11 @@ class XmlFormatterTool @Inject constructor() : ZeltonTool {
             } else writer.toString().trim()
             ToolExecutionResult.TextOutput(text = out, extension = "xml", mimeType = "application/xml")
         } catch (e: SAXParseException) {
-            ToolExecutionResult.Error(e.message ?: "XML parse error", e.lineNumber, e.columnNumber)
+            ToolExecutionResult.Error(
+                message = e.message ?: "XML parse error",
+                line = e.lineNumber.takeIf { it > 0 },
+                column = e.columnNumber.takeIf { it > 0 }
+            )
         } catch (e: Exception) {
             ToolExecutionResult.Error(e.message ?: "Invalid XML")
         }
@@ -576,37 +604,267 @@ class XmlFormatterTool @Inject constructor() : ZeltonTool {
 class YamlFormatterTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.yamlFormat
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val input = request.textInput
+        val input = request.textInput.removePrefix("\uFEFF")
         if (input.isBlank()) return ToolExecutionResult.Error("YAML input is empty", 1, 1)
+        if (input.length > 5_000_000) {
+            return ToolExecutionResult.Error("YAML input exceeds maximum supported size (5 MB)", 1, 1)
+        }
         val targetStep = request.optionInt("indent", 2).coerceIn(2, 4)
         val indentStack = ArrayDeque<Int>()
         val formatted = mutableListOf<String>()
-        input.lines().forEachIndexed { idx, line ->
+
+        var activeQuote: Char? = null
+        var quoteOpenLine = 1
+        var quoteOpenCol = 1
+        val bracketStack = ArrayDeque<Triple<Char, Int, Int>>()
+        var blockScalarIndent: Int? = null
+        var prevSpaces = 0
+        var prevWasScalarValue = false
+
+        val lines = input.lines()
+        for (idx in lines.indices) {
+            val lineNum = idx + 1
+            val line = lines[idx]
             val trimmedEnd = line.trimEnd()
+
+            if (activeQuote != null) {
+                val err = scanYamlQuotesAndBrackets(
+                    line = trimmedEnd,
+                    startIndex = 0,
+                    lineNum = lineNum,
+                    initialQuote = activeQuote,
+                    initialQuoteLine = quoteOpenLine,
+                    initialQuoteCol = quoteOpenCol,
+                    bracketStack = bracketStack
+                )
+                if (err.error != null) return err.error
+                activeQuote = err.quote
+                quoteOpenLine = err.quoteLine
+                quoteOpenCol = err.quoteCol
+                formatted.add(trimmedEnd)
+                continue
+            }
+
             if (trimmedEnd.isBlank() || trimmedEnd.trimStart().startsWith("#")) {
                 formatted.add(trimmedEnd)
-                return@forEachIndexed
+                continue
             }
-            if (trimmedEnd.contains('\t')) {
-                return ToolExecutionResult.Error("YAML forbids tabs in indentation", idx + 1, trimmedEnd.indexOf('\t') + 1)
+
+            val leading = trimmedEnd.takeWhile { it == ' ' || it == '\t' }
+            if (leading.contains('\t')) {
+                return ToolExecutionResult.Error("YAML forbids tabs in indentation", lineNum, leading.indexOf('\t') + 1)
             }
-            val spaces = trimmedEnd.takeWhile { it == ' ' }.length
-            while (indentStack.isNotEmpty() && indentStack.last() > spaces) {
-                indentStack.removeLast()
+            val spaces = leading.length
+            val trimmed = trimmedEnd.substring(spaces)
+
+            if (blockScalarIndent != null) {
+                if (spaces > blockScalarIndent) {
+                    formatted.add(" ".repeat((indentStack.size + 1) * targetStep) + trimmed)
+                    continue
+                } else {
+                    blockScalarIndent = null
+                }
             }
-            if (indentStack.isEmpty() || indentStack.last() < spaces) {
-                if (spaces > 0) indentStack.addLast(spaces)
+
+            if (bracketStack.isEmpty()) {
+                var popped = false
+                while (indentStack.isNotEmpty() && indentStack.last() > spaces) {
+                    indentStack.removeLast()
+                    popped = true
+                }
+                if (popped && spaces > 0 && indentStack.lastOrNull() != spaces) {
+                    return ToolExecutionResult.Error(
+                        "Inconsistent YAML indentation",
+                        lineNum,
+                        spaces + 1
+                    )
+                }
+                val isMappingOrSeq = trimmed.startsWith("- ") || trimmed == "-" || findMappingColon(trimmed) >= 0
+                if (spaces > prevSpaces && prevWasScalarValue && isMappingOrSeq) {
+                    return ToolExecutionResult.Error(
+                        "Unexpected indentation under scalar value",
+                        lineNum,
+                        spaces + 1
+                    )
+                }
+                if (indentStack.isEmpty() || indentStack.last() < spaces) {
+                    if (spaces > 0) indentStack.addLast(spaces)
+                }
             }
+
+            if (trimmed.startsWith(":")) {
+                return ToolExecutionResult.Error("Missing key before ':'", lineNum, spaces + 1)
+            }
+            if (trimmed.startsWith("-\t")) {
+                return ToolExecutionResult.Error("YAML forbids tabs after '-' list indicator", lineNum, spaces + 2)
+            }
+
+            if (bracketStack.isEmpty()) {
+                val colonIdx = findMappingColon(trimmed)
+                if (colonIdx >= 0) {
+                    val valuePart = trimmed.substring(colonIdx + 1)
+                    val extraColon = findMappingColon(valuePart.trimStart())
+                    if (extraColon >= 0) {
+                        val valueOffset = valuePart.length - valuePart.trimStart().length
+                        return ToolExecutionResult.Error(
+                            "Mapping values are not allowed in this context",
+                            lineNum,
+                            spaces + colonIdx + 1 + valueOffset + extraColon + 1
+                        )
+                    }
+                }
+            }
+
+            val scan = scanYamlQuotesAndBrackets(
+                line = trimmedEnd,
+                startIndex = spaces,
+                lineNum = lineNum,
+                initialQuote = null,
+                initialQuoteLine = 1,
+                initialQuoteCol = 1,
+                bracketStack = bracketStack
+            )
+            if (scan.error != null) return scan.error
+            activeQuote = scan.quote
+            quoteOpenLine = scan.quoteLine
+            quoteOpenCol = scan.quoteCol
+
             val depth = indentStack.size
-            val content = trimmedEnd.trimStart()
-                .replace(Regex("^([^:#]+):\\s{2,}"), "$1: ")
+            val content = trimmed.replace(Regex("^([^:#]+):\\s{2,}"), "$1: ")
             formatted.add(" ".repeat(depth * targetStep) + content)
+
+            if (bracketStack.isEmpty()) {
+                val noComment = stripYamlComment(trimmed).trimEnd()
+                val colonIdx = findMappingColon(noComment)
+                if (colonIdx >= 0) {
+                    val rhs = noComment.substring(colonIdx + 1).trim()
+                    if (rhs == "|" || rhs == "|-" || rhs == "|+" || rhs == ">" || rhs == ">-" || rhs == ">+") {
+                        blockScalarIndent = spaces
+                        prevWasScalarValue = false
+                    } else {
+                        prevWasScalarValue = rhs.isNotEmpty()
+                    }
+                } else {
+                    prevWasScalarValue = false
+                }
+                prevSpaces = spaces
+            }
         }
+
+        if (activeQuote != null) {
+            return ToolExecutionResult.Error("Unclosed quote in YAML", quoteOpenLine, quoteOpenCol)
+        }
+        if (bracketStack.isNotEmpty()) {
+            val (ch, bLine, bCol) = bracketStack.last()
+            return ToolExecutionResult.Error("Unclosed '$ch' in YAML", bLine, bCol)
+        }
+
         return ToolExecutionResult.TextOutput(
             text = formatted.joinToString("\n"),
             extension = "yaml",
             mimeType = "text/yaml"
         )
+    }
+
+    private data class YamlScanResult(
+        val quote: Char?,
+        val quoteLine: Int,
+        val quoteCol: Int,
+        val error: ToolExecutionResult.Error? = null
+    )
+
+    private fun scanYamlQuotesAndBrackets(
+        line: String,
+        startIndex: Int,
+        lineNum: Int,
+        initialQuote: Char?,
+        initialQuoteLine: Int,
+        initialQuoteCol: Int,
+        bracketStack: ArrayDeque<Triple<Char, Int, Int>>
+    ): YamlScanResult {
+        var quote = initialQuote
+        var qLine = initialQuoteLine
+        var qCol = initialQuoteCol
+        var i = startIndex
+        while (i < line.length) {
+            val c = line[i]
+            if (quote == '"') {
+                if (c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (c == '"') quote = null
+            } else if (quote == '\'') {
+                if (c == '\'' && i + 1 < line.length && line[i + 1] == '\'') {
+                    i += 2
+                    continue
+                }
+                if (c == '\'') quote = null
+            } else {
+                if (c == '#' && (i == 0 || line[i - 1].isWhitespace())) break
+                when (c) {
+                    '"', '\'' -> {
+                        quote = c
+                        qLine = lineNum
+                        qCol = i + 1
+                    }
+                    '[', '{' -> bracketStack.addLast(Triple(c, lineNum, i + 1))
+                    ']', '}' -> {
+                        val expected = if (c == ']') '[' else '{'
+                        if (bracketStack.isEmpty() || bracketStack.last().first != expected) {
+                            return YamlScanResult(quote, qLine, qCol, ToolExecutionResult.Error("Unexpected '$c' in YAML", lineNum, i + 1))
+                        }
+                        bracketStack.removeLast()
+                    }
+                }
+            }
+            i++
+        }
+        return YamlScanResult(quote, qLine, qCol)
+    }
+
+    private fun findMappingColon(text: String): Int {
+        var quote: Char? = null
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (quote == '"') {
+                if (c == '\\') { i += 2; continue }
+                if (c == '"') quote = null
+            } else if (quote == '\'') {
+                if (c == '\'' && i + 1 < text.length && text[i + 1] == '\'') { i += 2; continue }
+                if (c == '\'') quote = null
+            } else {
+                if (c == '#' && (i == 0 || text[i - 1].isWhitespace())) return -1
+                if (c == '"' || c == '\'') quote = c
+                else if (c == '[' || c == '{') return -1
+                else if (c == ':' && (i + 1 == text.length || text[i + 1] == ' ' || text[i + 1] == '\t')) {
+                    return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun stripYamlComment(text: String): String {
+        var quote: Char? = null
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (quote == '"') {
+                if (c == '\\') { i += 2; continue }
+                if (c == '"') quote = null
+            } else if (quote == '\'') {
+                if (c == '\'' && i + 1 < text.length && text[i + 1] == '\'') { i += 2; continue }
+                if (c == '\'') quote = null
+            } else {
+                if (c == '#' && (i == 0 || text[i - 1].isWhitespace())) return text.substring(0, i)
+                if (c == '"' || c == '\'') quote = c
+            }
+            i++
+        }
+        return text
     }
 }
 
@@ -625,22 +883,114 @@ class SqlFormatterTool @Inject constructor() : ZeltonTool {
     )
 
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        var sql = request.textInput.trim().replace(Regex("\\s+"), " ")
-        if (sql.isEmpty()) return ToolExecutionResult.Error("SQL input is empty")
-        if (request.optionBoolean("uppercase", true)) {
-            keywords.forEach { kw ->
-                sql = sql.replace(Regex("\\b$kw\\b", RegexOption.IGNORE_CASE), kw.uppercase(Locale.ROOT))
+        val raw = request.textInput.trim()
+        if (raw.isEmpty()) return ToolExecutionResult.Error("SQL input is empty")
+        if (raw.length > 2_000_000) {
+            return ToolExecutionResult.Error("SQL input exceeds maximum supported size (2 MB)")
+        }
+        val uppercase = request.optionBoolean("uppercase", true)
+        val normalized = normalizeSqlPreservingLiterals(raw, uppercase)
+        var out = applyClauseLineBreaksOutsideLiterals(normalized)
+        return ToolExecutionResult.TextOutput(text = out.trim(), extension = "sql")
+    }
+
+    private fun normalizeSqlPreservingLiterals(sql: String, uppercase: Boolean): String {
+        val sb = StringBuilder()
+        var i = 0
+        var lastWasSpace = false
+        while (i < sql.length) {
+            val c = sql[i]
+            if (c == '\'' || c == '"') {
+                val start = i++
+                while (i < sql.length) {
+                    if (sql[i] == c) {
+                        if (i + 1 < sql.length && sql[i + 1] == c) i += 2
+                        else { i++; break }
+                    } else i++
+                }
+                sb.append(sql, start, i)
+                lastWasSpace = false
+            } else if (c == '-' && i + 1 < sql.length && sql[i + 1] == '-') {
+                val end = sql.indexOf('\n', i).let { if (it < 0) sql.length else it }
+                sb.append(sql, i, end)
+                i = end
+                lastWasSpace = false
+            } else if (c == '/' && i + 1 < sql.length && sql[i + 1] == '*') {
+                val end = sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 }
+                sb.append(sql, i, end)
+                i = end
+                lastWasSpace = false
+            } else if (c.isWhitespace()) {
+                if (!lastWasSpace && sb.isNotEmpty()) {
+                    sb.append(' ')
+                    lastWasSpace = true
+                }
+                i++
+            } else if (c.isLetterOrDigit() || c == '_') {
+                val start = i
+                while (i < sql.length && (sql[i].isLetterOrDigit() || sql[i] == '_')) i++
+                val word = sql.substring(start, i)
+                val outWord = if (uppercase && word.lowercase(Locale.ROOT) in keywords) {
+                    word.uppercase(Locale.ROOT)
+                } else word
+                sb.append(outWord)
+                lastWasSpace = false
+            } else {
+                sb.append(c)
+                i++
+                lastWasSpace = false
             }
         }
+        return sb.toString().trim()
+    }
+
+    private fun applyClauseLineBreaksOutsideLiterals(sql: String): String {
+        val protected = mutableListOf<String>()
+        val masked = StringBuilder()
+        var i = 0
+        while (i < sql.length) {
+            val c = sql[i]
+            if (c == '\'' || c == '"') {
+                val start = i++
+                while (i < sql.length) {
+                    if (sql[i] == c) {
+                        if (i + 1 < sql.length && sql[i + 1] == c) i += 2
+                        else { i++; break }
+                    } else i++
+                }
+                val tokenIdx = protected.size
+                protected.add(sql.substring(start, i))
+                masked.append("\u0000P").append(tokenIdx).append("\u0000")
+            } else if (c == '-' && i + 1 < sql.length && sql[i + 1] == '-') {
+                val end = sql.indexOf('\n', i).let { if (it < 0) sql.length else it }
+                val tokenIdx = protected.size
+                protected.add(sql.substring(i, end))
+                masked.append("\u0000P").append(tokenIdx).append("\u0000")
+                i = end
+            } else if (c == '/' && i + 1 < sql.length && sql[i + 1] == '*') {
+                val end = sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 }
+                val tokenIdx = protected.size
+                protected.add(sql.substring(i, end))
+                masked.append("\u0000P").append(tokenIdx).append("\u0000")
+                i = end
+            } else {
+                masked.append(c)
+                i++
+            }
+        }
+        var formatted = masked.toString()
         majorClauses.sortedByDescending { it.length }.forEach { clause ->
-            sql = sql.replace(Regex("\\s+\\b${Regex.escape(clause)}\\b", RegexOption.IGNORE_CASE)) { m ->
+            formatted = formatted.replace(Regex("\\s+\\b${Regex.escape(clause)}\\b", RegexOption.IGNORE_CASE)) { m ->
                 "\n${m.value.trim()}"
             }
         }
-        sql = sql.replace(Regex("\\s+(AND|OR)\\s+", RegexOption.IGNORE_CASE)) { m ->
+        formatted = formatted.replace(Regex("\\s+(AND|OR)\\s+", RegexOption.IGNORE_CASE)) { m ->
             "\n  ${m.groupValues[1].uppercase(Locale.ROOT)} "
         }
-        return ToolExecutionResult.TextOutput(text = sql.trim(), extension = "sql")
+        return formatted.replace(Regex("\u0000P(\\d+)\u0000")) { m ->
+            val idx = m.groupValues[1].toIntOrNull() ?: -1
+            protected.getOrElse(idx) { m.value }
+        }
     }
 }
 
@@ -651,6 +1001,9 @@ class HtmlFormatterTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val raw = request.textInput.trim()
         if (raw.isEmpty()) return ToolExecutionResult.Error("HTML input is empty")
+        if (raw.length > 2_000_000) {
+            return ToolExecutionResult.Error("HTML input exceeds maximum supported size (2 MB)")
+        }
         if (request.optionString("mode", "Beautify") == "Minify") {
             val min = raw.replace(Regex(">\\s+<"), "><").replace(Regex("\\s+"), " ").trim()
             return ToolExecutionResult.TextOutput(text = min, extension = "html", mimeType = "text/html")
@@ -681,12 +1034,11 @@ class CssFormatterTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val raw = request.textInput.trim()
         if (raw.isEmpty()) return ToolExecutionResult.Error("CSS input is empty")
+        if (raw.length > 2_000_000) {
+            return ToolExecutionResult.Error("CSS input exceeds maximum supported size (2 MB)")
+        }
         if (request.optionString("mode", "Beautify") == "Minify") {
-            val min = raw.replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
-                .replace(Regex("\\s+"), " ")
-                .replace(Regex("\\s*([{}:;,])\\s*"), "$1")
-                .replace(";}", "}")
-                .trim()
+            val min = minifyBraceCode(raw, stripLineComments = false, collapseTrailingSemicolon = true)
             return ToolExecutionResult.TextOutput(text = min, extension = "css", mimeType = "text/css")
         }
         val out = formatBraceLanguage(raw)
@@ -699,16 +1051,72 @@ class JsFormatterTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val raw = request.textInput.trim()
         if (raw.isEmpty()) return ToolExecutionResult.Error("JavaScript input is empty")
+        if (raw.length > 2_000_000) {
+            return ToolExecutionResult.Error("JavaScript input exceeds maximum supported size (2 MB)")
+        }
         if (request.optionString("mode", "Beautify") == "Minify") {
-            val min = raw.replace(Regex("//.*"), "")
-                .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
-                .replace(Regex("\\s+"), " ")
-                .replace(Regex("\\s*([{}();,:])\\s*"), "$1")
-                .trim()
+            val min = minifyBraceCode(raw, stripLineComments = true, collapseTrailingSemicolon = false)
             return ToolExecutionResult.TextOutput(text = min, extension = "js")
         }
         return ToolExecutionResult.TextOutput(text = formatBraceLanguage(raw), extension = "js")
     }
+}
+
+private fun minifyBraceCode(raw: String, stripLineComments: Boolean, collapseTrailingSemicolon: Boolean): String {
+    val sb = StringBuilder()
+    var i = 0
+    var pendingSpace = false
+    val punct = if (collapseTrailingSemicolon) setOf('{', '}', ':', ';', ',') else setOf('{', '}', '(', ')', ';', ',', ':')
+    while (i < raw.length) {
+        val ch = raw[i]
+        if (ch == '"' || ch == '\'' || ch == '`') {
+            if (pendingSpace && sb.isNotEmpty() && sb.last() !in punct) sb.append(' ')
+            pendingSpace = false
+            val q = ch
+            sb.append(ch)
+            i++
+            var escaped = false
+            while (i < raw.length) {
+                val sc = raw[i]
+                sb.append(sc)
+                i++
+                if (escaped) escaped = false
+                else if (sc == '\\') escaped = true
+                else if (sc == q) break
+            }
+            continue
+        }
+        if (stripLineComments && ch == '/' && i + 1 < raw.length && raw[i + 1] == '/') {
+            val nl = raw.indexOf('\n', i + 2)
+            i = if (nl < 0) raw.length else nl + 1
+            pendingSpace = true
+            continue
+        }
+        if (ch == '/' && i + 1 < raw.length && raw[i + 1] == '*') {
+            val end = raw.indexOf("*/", i + 2)
+            i = if (end < 0) raw.length else end + 2
+            pendingSpace = true
+            continue
+        }
+        if (ch.isWhitespace()) {
+            pendingSpace = true
+            i++
+            continue
+        }
+        if (ch in punct) {
+            if (collapseTrailingSemicolon && ch == '}' && sb.isNotEmpty() && sb.last() == ';') {
+                sb.setLength(sb.length - 1)
+            }
+            pendingSpace = false
+            sb.append(ch)
+        } else {
+            if (pendingSpace && sb.isNotEmpty() && sb.last() !in punct) sb.append(' ')
+            pendingSpace = false
+            sb.append(ch)
+        }
+        i++
+    }
+    return sb.toString().trim()
 }
 
 private fun formatBraceLanguage(raw: String): String {
@@ -723,7 +1131,7 @@ private fun formatBraceLanguage(raw: String): String {
         needIndent = false
     }
 
-    for (ch in raw.replace(Regex("\\s+"), " ").trim()) {
+    for (ch in raw.trim()) {
         if (inQuote != null) {
             sb.append(ch)
             if (escaped) escaped = false
@@ -737,25 +1145,26 @@ private fun formatBraceLanguage(raw: String): String {
             sb.append(ch)
             continue
         }
-        when (ch) {
-            '{' -> {
-                if (sb.isNotEmpty() && sb.last() != ' ') sb.append(' ')
+        when {
+            ch == '{' -> {
+                if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
+                if (needIndent) appendIndent()
                 sb.append("{\n")
                 depth++
                 needIndent = true
             }
-            '}' -> {
+            ch == '}' -> {
                 depth = (depth - 1).coerceAtLeast(0)
                 if (!needIndent && sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
                 appendIndent()
                 sb.append("}\n")
                 needIndent = true
             }
-            ';' -> {
+            ch == ';' -> {
                 sb.append(";\n")
                 needIndent = true
             }
-            ' ' -> if (!needIndent && sb.isNotEmpty() && sb.last() != ' ') sb.append(' ')
+            ch.isWhitespace() -> if (!needIndent && sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
             else -> {
                 if (needIndent) appendIndent()
                 sb.append(ch)
@@ -821,13 +1230,34 @@ class JwtDecoderTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.jwtDecode
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val token = request.textInput.trim()
+        if (token.isEmpty()) {
+            return ToolExecutionResult.Error("Enter a JWT token")
+        }
         val parts = token.split('.')
         if (parts.size < 2 || parts.size > 3) {
             return ToolExecutionResult.Error("JWT must have 2 or 3 dot-separated segments")
         }
+        if (parts[0].isEmpty()) {
+            return ToolExecutionResult.Error("JWT header segment is empty")
+        }
+        if (parts[1].isEmpty()) {
+            return ToolExecutionResult.Error("JWT payload segment is empty")
+        }
+        if (parts.size == 3 && parts[2].isNotEmpty()) {
+            if (parts[2].any { it.isWhitespace() }) {
+                return ToolExecutionResult.Error("JWT signature contains whitespace")
+            }
+            if (parts[2].contains('=')) {
+                try {
+                    validateAndNormalizeBase64Url("signature", parts[2])
+                } catch (e: IllegalArgumentException) {
+                    return ToolExecutionResult.Error("Failed to decode JWT: ${e.message}")
+                }
+            }
+        }
         return try {
-            val headerJson = decodeBase64UrlUtf8(parts[0])
-            val payloadJson = decodeBase64UrlUtf8(parts[1])
+            val headerJson = decodeBase64UrlUtf8("header", parts[0])
+            val payloadJson = decodeBase64UrlUtf8("payload", parts[1])
             val headerFmt = (JsonEngine.parse(headerJson) as? JsonParseOutcome.Valid)?.let {
                 JsonEngine.format(it.element)
             } ?: headerJson
@@ -852,8 +1282,33 @@ class JwtDecoderTool @Inject constructor() : ZeltonTool {
         }
     }
 
-    private fun decodeBase64UrlUtf8(segment: String): String {
-        val padded = segment + "=".repeat((4 - segment.length % 4) % 4)
+    private fun validateAndNormalizeBase64Url(segmentName: String, segment: String): String {
+        if (segment.any { it.isWhitespace() }) {
+            throw IllegalArgumentException("Whitespace is not allowed in JWT $segmentName")
+        }
+        val eqIdx = segment.indexOf('=')
+        if (eqIdx >= 0) {
+            if (segment.substring(eqIdx).any { it != '=' }) {
+                throw IllegalArgumentException("Invalid Base64URL padding in JWT $segmentName")
+            }
+            val eqCount = segment.length - eqIdx
+            if (eqCount > 2 || segment.length % 4 != 0) {
+                throw IllegalArgumentException("Invalid Base64URL padding in JWT $segmentName")
+            }
+            val expectedPad = (4 - eqIdx % 4) % 4
+            if (eqIdx % 4 == 1 || eqCount != expectedPad) {
+                throw IllegalArgumentException("Invalid Base64URL padding in JWT $segmentName")
+            }
+            return segment
+        }
+        if (segment.length % 4 == 1) {
+            throw IllegalArgumentException("Invalid Base64URL length in JWT $segmentName")
+        }
+        return segment + "=".repeat((4 - segment.length % 4) % 4)
+    }
+
+    private fun decodeBase64UrlUtf8(segmentName: String, segment: String): String {
+        val padded = validateAndNormalizeBase64Url(segmentName, segment)
         return Base64.getUrlDecoder().decode(padded).toString(Charsets.UTF_8)
     }
 }
@@ -901,33 +1356,55 @@ class RegexTesterTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val pat = request.optionString("pattern", "")
         if (pat.isEmpty()) return ToolExecutionResult.Error("Enter a regex pattern in Options")
-        val opts = buildSet {
-            if (request.optionBoolean("ignoreCase", false)) add(RegexOption.IGNORE_CASE)
-            if (request.optionBoolean("multiline", true)) add(RegexOption.MULTILINE)
+        if (request.textInput.length > 2_000_000) {
+            return ToolExecutionResult.Error("Input exceeds maximum supported size (2M characters)")
         }
+        var flags = 0
+        if (request.optionBoolean("ignoreCase", false)) flags = flags or Pattern.CASE_INSENSITIVE
+        if (request.optionBoolean("multiline", true)) flags = flags or Pattern.MULTILINE
         return try {
-            val regex = Regex(pat, opts)
-            val matches = regex.findAll(request.textInput).toList()
-            val out = if (matches.isEmpty()) {
+            val compiled = Pattern.compile(pat, flags)
+            val matcher = compiled.matcher(BoundedCharSequence(request.textInput))
+            val maxFormatted = 1000
+            val formattedMatches = mutableListOf<String>()
+            var totalMatches = 0
+            while (matcher.find()) {
+                totalMatches++
+                if (formattedMatches.size < maxFormatted) {
+                    val groups = (1..matcher.groupCount()).mapNotNull { g ->
+                        matcher.group(g)?.let { "  Group $g: \"$it\"" }
+                    }
+                    val start = matcher.start()
+                    val endInclusive = if (matcher.end() > start) matcher.end() - 1 else start - 1
+                    formattedMatches.add(
+                        buildString {
+                            append("Match #$totalMatches [$start..$endInclusive]: \"${matcher.group()}\"")
+                            if (groups.isNotEmpty()) {
+                                append('\n')
+                                append(groups.joinToString("\n"))
+                            }
+                        }
+                    )
+                }
+            }
+            val out = if (totalMatches == 0) {
                 "No matches found."
             } else {
-                matches.mapIndexed { idx, m ->
-                    val groups = (1 until m.groups.size).mapNotNull { g ->
-                        m.groups[g]?.let { "  Group $g: \"${it.value}\"" }
+                buildString {
+                    append(formattedMatches.joinToString("\n\n"))
+                    if (totalMatches > maxFormatted) {
+                        append("\n\n… (${totalMatches - maxFormatted} more matches omitted)")
                     }
-                    buildString {
-                        append("Match #${idx + 1} [${m.range.first}..${m.range.last}]: \"${m.value}\"")
-                        if (groups.isNotEmpty()) {
-                            append('\n')
-                            append(groups.joinToString("\n"))
-                        }
-                    }
-                }.joinToString("\n\n")
+                }
             }
             ToolExecutionResult.TextOutput(
                 text = out,
-                stats = listOf(StatItem("Matches", matches.size.toString()))
+                stats = listOf(StatItem("Matches", totalMatches.toString()))
             )
+        } catch (e: RegexBudgetExceededException) {
+            ToolExecutionResult.Error(e.message ?: "Regex evaluation aborted")
+        } catch (e: StackOverflowError) {
+            ToolExecutionResult.Error("Regex pattern caused stack overflow on this input")
         } catch (e: Exception) {
             ToolExecutionResult.Error("Invalid regex: ${e.message}")
         }
@@ -941,15 +1418,19 @@ class HashGeneratorTool @Inject constructor() : ZeltonTool {
         val upper = request.optionBoolean("uppercase", false)
         val bytes = request.textInput.toByteArray(Charsets.UTF_8)
         val algos = if (algo == "All") listOf("MD5", "SHA-1", "SHA-256", "SHA-512") else listOf(algo)
-        val out = algos.joinToString("\n") { a ->
-            val digest = MessageDigest.getInstance(a).digest(bytes).joinToString("") { "%02x".format(it) }
-            val hex = if (upper) digest.uppercase(Locale.ROOT) else digest
-            "$a: $hex"
+        return try {
+            val out = algos.joinToString("\n") { a ->
+                val digest = MessageDigest.getInstance(a).digest(bytes).joinToString("") { "%02x".format(it) }
+                val hex = if (upper) digest.uppercase(Locale.ROOT) else digest
+                "$a: $hex"
+            }
+            ToolExecutionResult.TextOutput(
+                text = out,
+                stats = listOf(StatItem("Input", "${bytes.size} B"), StatItem("Mode", algo))
+            )
+        } catch (e: Exception) {
+            ToolExecutionResult.Error("Unsupported hash algorithm: $algo")
         }
-        return ToolExecutionResult.TextOutput(
-            text = out,
-            stats = listOf(StatItem("Input", "${bytes.size} B"), StatItem("Mode", algo))
-        )
     }
 }
 
@@ -963,8 +1444,12 @@ class TimestampConverterTool @Inject constructor() : ZeltonTool {
         }
         val num = raw.toLongOrNull()
         val instant = if (num != null) {
-            if (kotlin.math.abs(num) >= 1_000_000_000_000L) Instant.ofEpochMilli(num)
-            else Instant.ofEpochSecond(num)
+            runCatching {
+                if (kotlin.math.abs(num) >= 1_000_000_000_000L) Instant.ofEpochMilli(num)
+                else Instant.ofEpochSecond(num)
+            }.getOrElse {
+                return ToolExecutionResult.Error("Timestamp out of supported range")
+            }
         } else {
             runCatching { Instant.parse(raw) }.getOrElse {
                 return ToolExecutionResult.Error("Enter Unix epoch seconds/millis or ISO-8601 UTC (e.g. 2026-12-05T10:00:00Z)")
@@ -977,9 +1462,11 @@ class TimestampConverterTool @Inject constructor() : ZeltonTool {
         val utc = DateTimeFormatter.ISO_INSTANT.format(instant)
         val local = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
             .withZone(ZoneId.systemDefault()).format(instant)
+        val millisText = runCatching { instant.toEpochMilli().toString() }
+            .getOrElse { "Out of 64-bit range" }
         val out = buildString {
             appendLine("Unix (seconds): ${instant.epochSecond}")
-            appendLine("Unix (millis): ${instant.toEpochMilli()}")
+            appendLine("Unix (millis): $millisText")
             appendLine("ISO-8601 (UTC): $utc")
             append("Local: $local")
         }
@@ -1024,9 +1511,9 @@ class ColorConverterTool @Inject constructor() : ZeltonTool {
         }
         val rgbMatch = Regex("rgb\\((\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\)", RegexOption.IGNORE_CASE).matchEntire(input)
         if (rgbMatch != null) {
-            val r = rgbMatch.groupValues[1].toInt().coerceIn(0, 255)
-            val g = rgbMatch.groupValues[2].toInt().coerceIn(0, 255)
-            val b = rgbMatch.groupValues[3].toInt().coerceIn(0, 255)
+            val r = rgbMatch.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return null
+            val g = rgbMatch.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return null
+            val b = rgbMatch.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return null
             return Triple(r, g, b)
         }
         return null
@@ -1076,10 +1563,12 @@ class MarkdownEditorTool @Inject constructor() : ZeltonTool {
 class DevDiffTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.diff
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val diff = TextDiffTool.computeLineDiff(
-            request.textInput.lines(),
-            request.optionString("compareTo", "").lines()
-        )
+        val a = request.textInput.lines()
+        val b = request.optionString("compareTo", "").lines()
+        if (a.size.toLong() * b.size.toLong() > 250_000L) {
+            return ToolExecutionResult.Error("Input too large for full LCS matrix diff (max ~500x500 lines).")
+        }
+        val diff = TextDiffTool.computeLineDiff(a, b)
         return ToolExecutionResult.TextOutput(
             text = diff.joinToString("\n"),
             extension = "diff",
@@ -1103,7 +1592,8 @@ class HttpRequestBuilderTool @Inject constructor() : ZeltonTool {
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         val method = request.optionString("method", "GET")
         val url = request.optionString("url", "").trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        val parsedUrl = url.toHttpUrlOrNull()
+        if (parsedUrl == null || (parsedUrl.scheme != "http" && parsedUrl.scheme != "https")) {
             return ToolExecutionResult.Error("Enter a valid http:// or https:// URL in Options")
         }
         val headerLines = request.optionString("headers", "")
@@ -1130,14 +1620,34 @@ class HttpRequestBuilderTool @Inject constructor() : ZeltonTool {
         }
         return try {
             onProgress(0.3f, "Sending $method request…")
-            val reqBuilder = Request.Builder().url(url)
+            val reqBuilder = Request.Builder().url(parsedUrl)
             headerLines.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
             val reqBody = if (method in listOf("POST", "PUT", "PATCH")) {
                 bodyText.toRequestBody("application/json".toMediaTypeOrNull())
             } else null
             reqBuilder.method(method, reqBody)
             client.newCall(reqBuilder.build()).execute().use { resp ->
-                val respBody = resp.body?.string().orEmpty()
+                val body = resp.body
+                var truncated = false
+                val rawBytes = if (body == null) {
+                    ByteArray(0)
+                } else {
+                    val source = body.source()
+                    val buffer = Buffer()
+                    val limit = MAX_RESPONSE_BYTES.toLong()
+                    var totalRead = 0L
+                    while (totalRead <= limit) {
+                        currentCoroutineContext().ensureActive()
+                        val chunk = (limit + 1L - totalRead).coerceAtMost(8192L)
+                        val read = source.read(buffer, chunk)
+                        if (read == -1L) break
+                        totalRead += read
+                    }
+                    truncated = totalRead > limit
+                    buffer.readByteArray(minOf(totalRead, limit))
+                }
+                val charset = body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                val respBody = String(rawBytes, charset)
                 val out = buildString {
                     appendLine("HTTP ${resp.code} ${resp.message}")
                     appendLine()
@@ -1146,15 +1656,29 @@ class HttpRequestBuilderTool @Inject constructor() : ZeltonTool {
                     appendLine()
                     appendLine("=== RESPONSE BODY ===")
                     append(respBody)
+                    if (truncated) {
+                        append("\n\n[Response body truncated at 2 MB limit]")
+                    }
+                }
+                val stats = buildList {
+                    add(StatItem("Status", resp.code.toString()))
+                    add(StatItem("Bytes", rawBytes.size.toString()))
+                    if (truncated) add(StatItem("Truncated", "2 MB limit"))
                 }
                 ToolExecutionResult.TextOutput(
                     text = out,
-                    stats = listOf(StatItem("Status", resp.code.toString()), StatItem("Bytes", respBody.toByteArray().size.toString()))
+                    stats = stats
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ToolExecutionResult.Error("Request failed: ${e.message}")
         }
+    }
+
+    companion object {
+        const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     }
 }
 
@@ -1167,23 +1691,34 @@ class QrGeneratorTool @Inject constructor(
         if (content.isEmpty()) return ToolExecutionResult.Error("Enter text or a URL to encode")
         val size = request.optionInt("sizePx", 512).coerceIn(128, 2048)
         val hints = mapOf(EncodeHintType.MARGIN to 2)
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(size * size)
-        for (y in 0 until size) {
-            for (x in 0 until size) {
-                pixels[y * size + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
-            }
+        val matrix = try {
+            QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+        } catch (e: Exception) {
+            return ToolExecutionResult.Error("Could not encode QR code: ${e.message ?: "content too large"}")
         }
-        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
-        val outFile = safFileHelper.createOutputFile("zelton_qr_${size}.png")
-        outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(
-            files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "image/png", outFile.length())),
-            stats = listOf(StatItem("Resolution", "${size}×${size}"), StatItem("Size", SafFileHelper.formatBytes(outFile.length()))),
-            message = "QR code generated"
-        )
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        var outFile: File? = null
+        return try {
+            val pixels = IntArray(size * size)
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    pixels[y * size + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
+                }
+            }
+            bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+            outFile = safFileHelper.createOutputFile("zelton_qr_${size}.png")
+            outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "image/png", outFile.length())),
+                stats = listOf(StatItem("Resolution", "${size}×${size}"), StatItem("Size", SafFileHelper.formatBytes(outFile.length()))),
+                message = "QR code generated"
+            )
+        } catch (e: Exception) {
+            outFile?.delete()
+            ToolExecutionResult.Error("Failed to generate QR code: ${e.message}")
+        } finally {
+            bmp.recycle()
+        }
     }
 }
 
