@@ -11,12 +11,14 @@ import com.zelton.domain.registry.ToolRegistry
 import com.zelton.domain.repository.PreferencesRepository
 import com.zelton.domain.repository.WorkspaceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class ImportedFileRouting(
@@ -34,7 +36,8 @@ data class HomeUiState(
     val recentTools: List<ToolDefinition> = emptyList(),
     val searchResults: List<ToolDefinition> = emptyList(),
     val offlineOnlyMode: Boolean = false,
-    val importedFileRouting: ImportedFileRouting? = null
+    val importedFileRouting: ImportedFileRouting? = null,
+    val importError: String? = null
 )
 
 @HiltViewModel
@@ -47,6 +50,7 @@ class HomeViewModel @Inject constructor(
 
     private val queryFlow = MutableStateFlow("")
     private val importedRoutingFlow = MutableStateFlow<ImportedFileRouting?>(null)
+    private val importErrorFlow = MutableStateFlow<String?>(null)
 
     private val quickIds = listOf(
         "image_compress", "pdf_merge", "dev_json_format", "data_csv_to_json",
@@ -54,12 +58,17 @@ class HomeViewModel @Inject constructor(
     )
 
     val uiState: StateFlow<HomeUiState> = combine(
-        queryFlow,
-        workspaceRepository.observeFavoriteIds(),
-        workspaceRepository.observeRecentToolIds(),
-        preferencesRepository.preferences,
-        importedRoutingFlow
-    ) { query, favIds, recentIds, prefs, imported ->
+        combine(
+            queryFlow,
+            workspaceRepository.observeFavoriteIds(),
+            workspaceRepository.observeRecentToolIds(),
+            preferencesRepository.preferences
+        ) { query, favIds, recentIds, prefs ->
+            Quadruple(query, favIds, recentIds, prefs)
+        },
+        importedRoutingFlow,
+        importErrorFlow
+    ) { (query, favIds, recentIds, prefs), imported, importErr ->
         val all = registry.getAllDescriptors()
         val byId = all.associateBy { it.id }
         HomeUiState(
@@ -72,7 +81,8 @@ class HomeViewModel @Inject constructor(
             recentTools = recentIds.mapNotNull { byId[it] }.take(6),
             searchResults = if (query.isBlank()) emptyList() else registry.filter(query = query),
             offlineOnlyMode = prefs.offlineOnlyMode,
-            importedFileRouting = imported
+            importedFileRouting = imported,
+            importError = importErr
         )
     }.stateIn(
         scope = viewModelScope,
@@ -89,25 +99,40 @@ class HomeViewModel @Inject constructor(
 
     fun onUniversalFilePicked(uriString: String) {
         viewModelScope.launch {
-            val meta = safFileHelper.inspectUri(uriString)
-            workspaceRepository.recordRecentFile(
-                RecentFileRecord(
-                    uri = uriString,
-                    displayName = meta.displayName,
-                    mimeType = meta.mimeType,
-                    sizeBytes = meta.sizeBytes,
-                    lastOpenedMillis = System.currentTimeMillis()
-                )
-            )
-            val suggested = registry.suggestForInput(meta.extension, meta.mimeType)
-            importedRoutingFlow.value = ImportedFileRouting(
-                metadata = meta,
-                suggestedTools = if (suggested.isNotEmpty()) suggested else registry.getAllDescriptors().take(6)
-            )
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val meta = safFileHelper.inspectUri(uriString)
+                    workspaceRepository.recordRecentFile(
+                        RecentFileRecord(
+                            uri = uriString,
+                            displayName = meta.displayName,
+                            mimeType = meta.mimeType,
+                            sizeBytes = meta.sizeBytes,
+                            lastOpenedMillis = System.currentTimeMillis()
+                        )
+                    )
+                    val suggested = registry.suggestForInput(meta.extension, meta.mimeType)
+                    ImportedFileRouting(
+                        metadata = meta,
+                        suggestedTools = if (suggested.isNotEmpty()) suggested else registry.getAllDescriptors().take(6)
+                    )
+                }
+            }.onSuccess { routing ->
+                importErrorFlow.value = null
+                importedRoutingFlow.value = routing
+            }.onFailure { err ->
+                importErrorFlow.value = err.message ?: "Unable to read shared file"
+            }
         }
     }
 
     fun dismissImportedRouting() {
         importedRoutingFlow.value = null
     }
+
+    fun dismissImportError() {
+        importErrorFlow.value = null
+    }
 }
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

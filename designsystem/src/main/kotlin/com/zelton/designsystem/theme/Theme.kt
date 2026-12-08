@@ -43,7 +43,9 @@ object ZeltonPalette {
     val TextSecondaryLight = Color(0xFF475569)
 
     val Success = Color(0xFF22C55E)
+    val SuccessLight = Color(0xFF15803D)
     val Warning = Color(0xFFF59E0B)
+    val WarningLight = Color(0xFFB45309)
     val Error = Color(0xFFEF4444)
 }
 
@@ -180,8 +182,8 @@ fun ZeltonTheme(
             border = ZeltonPalette.BorderLight,
             accentGradientStart = ZeltonPalette.VioletLight,
             accentGradientEnd = ZeltonPalette.BlueLight,
-            success = ZeltonPalette.Success,
-            warning = ZeltonPalette.Warning,
+            success = ZeltonPalette.SuccessLight,
+            warning = ZeltonPalette.WarningLight,
             cardElevated = ZeltonPalette.LightSurfaceVariant
         )
     }

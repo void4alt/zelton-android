@@ -1,5 +1,6 @@
 package com.zelton.feature.tool
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -14,13 +15,17 @@ import com.zelton.domain.model.RecentFileRecord
 import com.zelton.domain.model.ToolDefinition
 import com.zelton.domain.model.ToolExecutionRequest
 import com.zelton.domain.model.ToolExecutionResult
+import com.zelton.domain.model.ToolInputType
 import com.zelton.domain.model.ToolOption
 import com.zelton.domain.registry.ToolRegistry
 import com.zelton.domain.repository.PreferencesRepository
 import com.zelton.domain.repository.WorkspaceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +70,8 @@ class ToolViewModel @Inject constructor(
 
     private var liveJob: Job? = null
     private var runJob: Job? = null
+    private var pendingExportText: ToolExecutionResult.TextOutput? = null
+    private var pendingExportFile: GeneratedFile? = null
 
     init {
         val def = registry.getDescriptor(toolId)
@@ -95,7 +102,11 @@ class ToolViewModel @Inject constructor(
             }
         }
         if (!initialUri.isNullOrBlank()) {
-            addInputUris(listOf(initialUri))
+            if (def?.inputType == ToolInputType.TEXT) {
+                loadTextFromUri(initialUri)
+            } else {
+                addInputUris(listOf(initialUri))
+            }
         }
     }
 
@@ -161,8 +172,16 @@ class ToolViewModel @Inject constructor(
                 }
             }
             _uiState.update { current ->
-                val updated = if (replaceExisting) metas else current.selectedFiles + metas
-                current.copy(selectedFiles = updated, statusMessage = null)
+                if (metas.isEmpty() && uris.isNotEmpty()) {
+                    current.copy(
+                        result = ToolExecutionResult.Error(
+                            "Unable to open selected file. Permission may have expired — pick the file again."
+                        )
+                    )
+                } else {
+                    val updated = if (replaceExisting) metas else current.selectedFiles + metas
+                    current.copy(selectedFiles = updated, statusMessage = null)
+                }
             }
         }
     }
@@ -197,17 +216,26 @@ class ToolViewModel @Inject constructor(
         val state = _uiState.value
         val def = state.definition ?: return
         if (!def.supportsLivePreview || def.specialUiKey != null) return
-        liveJob?.cancel()
+        val prevLive = liveJob
+        val prevRun = runJob
         liveJob = viewModelScope.launch {
+            withContext(NonCancellable) {
+                prevLive?.cancelAndJoin()
+                prevRun?.cancelAndJoin()
+            }
             delay(250)
             executeInternal(recordHistory = false)
         }
     }
 
     fun runNow() {
-        liveJob?.cancel()
-        runJob?.cancel()
+        val prevLive = liveJob
+        val prevRun = runJob
         runJob = viewModelScope.launch {
+            withContext(NonCancellable) {
+                prevLive?.cancelAndJoin()
+                prevRun?.cancelAndJoin()
+            }
             executeInternal(recordHistory = true)
         }
     }
@@ -250,12 +278,19 @@ class ToolViewModel @Inject constructor(
                     _uiState.update { it.copy(progress = p, progressMessage = msg) }
                 }
             }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isRunning = false, progress = 0f, progressMessage = "") }
+            throw ce
         } catch (t: Throwable) {
             ToolExecutionResult.Error(t.message ?: "Unexpected processing failure")
         } finally {
-            val autoClean = preferencesRepository.preferences.first().autoCleanTempFiles
-            if (autoClean) {
-                withContext(dispatchers.io) { safFileHelper.clearWorkTempFiles() }
+            withContext(NonCancellable) {
+                runCatching {
+                    val autoClean = preferencesRepository.preferences.first().autoCleanTempFiles
+                    if (autoClean) {
+                        withContext(dispatchers.io) { safFileHelper.clearWorkTempFiles() }
+                    }
+                }
             }
         }
 
@@ -283,6 +318,34 @@ class ToolViewModel @Inject constructor(
         }
     }
 
+    fun prepareTextExport(output: ToolExecutionResult.TextOutput) {
+        pendingExportText = output
+        pendingExportFile = null
+    }
+
+    fun prepareFileExport(file: GeneratedFile) {
+        pendingExportFile = file
+        pendingExportText = null
+    }
+
+    fun completePendingExport(targetUriString: String?) {
+        val textOut = pendingExportText
+        val fileOut = pendingExportFile
+        pendingExportText = null
+        pendingExportFile = null
+        if (targetUriString.isNullOrBlank()) return
+        if (textOut != null) exportTextToUri(textOut.text, targetUriString)
+        if (fileOut != null) exportFileToUri(fileOut, targetUriString)
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun showStatusMessage(message: String) {
+        _uiState.update { it.copy(statusMessage = message) }
+    }
+
     fun exportTextToUri(text: String, targetUriString: String) {
         viewModelScope.launch {
             runCatching {
@@ -300,8 +363,10 @@ class ToolViewModel @Inject constructor(
     fun exportFileToUri(file: GeneratedFile, targetUriString: String) {
         viewModelScope.launch {
             runCatching {
+                val target = File(file.filePath)
+                require(target.exists() && target.isFile) { "Output file is no longer available" }
                 withContext(dispatchers.io) {
-                    safFileHelper.writeToSafUri(File(file.filePath), targetUriString)
+                    safFileHelper.writeToSafUri(target, targetUriString)
                 }
             }.onSuccess {
                 _uiState.update { it.copy(statusMessage = "Saved ${file.displayName}") }
@@ -311,16 +376,57 @@ class ToolViewModel @Inject constructor(
         }
     }
 
+    fun shareTextOutput(
+        output: ToolExecutionResult.TextOutput,
+        toolId: String,
+        onIntentReady: (Intent) -> Unit
+    ) {
+        viewModelScope.launch {
+            if (output.text.length <= 64_000) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, output.text)
+                }
+                onIntentReady(intent)
+                return@launch
+            }
+            runCatching {
+                withContext(dispatchers.io) {
+                    val file = safFileHelper.createOutputFile("zelton_${toolId}.${output.extension}")
+                    file.writeText(output.text, Charsets.UTF_8)
+                    val uri = FileProvider.getUriForFile(
+                        appContext,
+                        "${appContext.packageName}.fileprovider",
+                        file
+                    )
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = output.mimeType.ifBlank { "text/plain" }
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newUri(appContext.contentResolver, file.name, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+            }.onSuccess { intent ->
+                onIntentReady(intent)
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusMessage = err.message ?: "Unable to share output") }
+            }
+        }
+    }
+
     fun buildShareFileIntent(file: GeneratedFile): Intent? {
         return runCatching {
+            val target = File(file.filePath)
+            require(target.exists() && target.isFile)
             val uri = FileProvider.getUriForFile(
                 appContext,
                 "${appContext.packageName}.fileprovider",
-                File(file.filePath)
+                target
             )
             Intent(Intent.ACTION_SEND).apply {
-                type = file.mimeType
+                type = file.mimeType.ifBlank { "*/*" }
                 putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(appContext.contentResolver, file.displayName, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }.getOrNull()
@@ -329,6 +435,8 @@ class ToolViewModel @Inject constructor(
     fun reset() {
         liveJob?.cancel()
         runJob?.cancel()
+        pendingExportText = null
+        pendingExportFile = null
         val defaults = _uiState.value.definition?.options?.associate { opt ->
             opt.key to when (opt) {
                 is ToolOption.SelectOption -> opt.defaultValue

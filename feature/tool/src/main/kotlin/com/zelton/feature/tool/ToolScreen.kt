@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +47,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,17 +58,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,10 +83,10 @@ import com.zelton.designsystem.components.LocalStatusBadge
 import com.zelton.designsystem.components.ZeltonErrorBanner
 import com.zelton.designsystem.components.ZeltonLoadingIndicator
 import com.zelton.designsystem.components.ZeltonSurfaceCard
-import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.ToolExecutionResult
 import com.zelton.domain.model.ToolInputType
 import com.zelton.domain.model.ToolOption
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -91,6 +101,10 @@ fun ToolScreen(
     val def = state.definition
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val inputFocusRequester = remember { FocusRequester() }
 
     if (def == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -109,25 +123,54 @@ fun ToolScreen(
         }
     }
 
-    var pendingExportText by remember { mutableStateOf<ToolExecutionResult.TextOutput?>(null) }
-    var pendingExportFile by remember { mutableStateOf<GeneratedFile?>(null) }
+    LaunchedEffect(state.statusMessage) {
+        val msg = state.statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
 
     val textFileImporter = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        uri?.let { viewModel.loadTextFromUri(it.toString()) }
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewModel.loadTextFromUri(uri.toString())
+        }
     }
 
     val singleFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        uri?.let { viewModel.addInputUris(listOf(it.toString()), replaceExisting = true) }
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewModel.addInputUris(listOf(uri.toString()), replaceExisting = true)
+        }
     }
 
     val multiFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
             viewModel.addInputUris(uris.map { it.toString() }, replaceExisting = false)
         }
     }
@@ -135,24 +178,33 @@ fun ToolScreen(
     val createExportDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("*/*")
     ) { targetUri ->
-        if (targetUri != null) {
-            pendingExportText?.let {
-                viewModel.exportTextToUri(it.text, targetUri.toString())
-                pendingExportText = null
+        viewModel.completePendingExport(targetUri?.toString())
+    }
+
+    val launchShareIntent: (Intent, String) -> Unit = { intent, title ->
+        runCatching {
+            val chooser = Intent.createChooser(intent, title).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            pendingExportFile?.let {
-                viewModel.exportFileToUri(it, targetUri.toString())
-                pendingExportFile = null
+            context.startActivity(chooser)
+        }.onFailure {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("No app available to share this output")
             }
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(def.name, maxLines = 1)
+                        Text(
+                            text = def.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             def.category.displayName,
                             style = MaterialTheme.typography.labelMedium,
@@ -166,11 +218,10 @@ fun ToolScreen(
                     }
                 },
                 actions = {
-                    LocalStatusBadge(requiresNetwork = def.requiresNetwork)
                     IconButton(onClick = viewModel::toggleFavorite) {
                         Icon(
                             imageVector = if (state.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = "Favorite",
+                            contentDescription = if (state.isFavorite) "Remove favorite" else "Favorite",
                             tint = if (state.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -185,34 +236,62 @@ fun ToolScreen(
         }
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             item {
-                Text(
-                    text = def.shortDescription,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LocalStatusBadge(requiresNetwork = def.requiresNetwork)
+                    Text(
+                        text = def.shortDescription,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (def.specialUiKey != null) {
                 item {
-                    when (def.specialUiKey) {
-                        "stopwatch_timer" -> StopwatchTimerPanel()
-                        "calculator" -> CalculatorPanel()
-                        "qr_scanner" -> QrScannerPanel()
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 840.dp)
+                            .fillMaxWidth()
+                    ) {
+                        when (def.specialUiKey) {
+                            "stopwatch_timer" -> StopwatchTimerPanel()
+                            "calculator" -> CalculatorPanel(
+                                onShowMessage = { msg ->
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
+                            "qr_scanner" -> QrScannerPanel(
+                                onShowMessage = { msg ->
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
+                        }
                     }
                 }
             } else {
                 // Input Section
                 if (def.inputType == ToolInputType.TEXT) {
                     item {
-                        ZeltonSurfaceCard {
+                        ZeltonSurfaceCard(
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxWidth()
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,14 +301,22 @@ fun ToolScreen(
                                 Row {
                                     TextButton(onClick = {
                                         val clip = clipboard.getText()?.text
-                                        if (!clip.isNullOrEmpty()) viewModel.onTextInputChanged(clip)
+                                        if (!clip.isNullOrEmpty()) {
+                                            viewModel.onTextInputChanged(clip)
+                                        } else {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Clipboard is empty")
+                                            }
+                                        }
                                     }) {
                                         Icon(Icons.Rounded.ContentPaste, null, Modifier.size(16.dp))
-                                        Text(" Paste")
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Paste")
                                     }
                                     TextButton(onClick = { textFileImporter.launch(arrayOf("text/*", "application/json", "*/*")) }) {
                                         Icon(Icons.Rounded.FileOpen, null, Modifier.size(16.dp))
-                                        Text(" File")
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("File")
                                     }
                                     if (def.sampleInput != null) {
                                         TextButton(onClick = viewModel::loadSample) { Text("Sample") }
@@ -244,7 +331,8 @@ fun ToolScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(180.dp),
+                                    .height(180.dp)
+                                    .focusRequester(inputFocusRequester),
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                 placeholder = { Text("Enter or paste input…") }
                             )
@@ -263,7 +351,11 @@ fun ToolScreen(
                             def.inputType == ToolInputType.MULTI_PDF ||
                             def.inputType == ToolInputType.FILE
 
-                        ZeltonSurfaceCard {
+                        ZeltonSurfaceCard(
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxWidth()
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -295,7 +387,12 @@ fun ToolScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(file.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                                Text(
+                                                    file.displayName,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                                 Text(
                                                     "${file.mimeType} · ${SafFileHelper.formatBytes(file.sizeBytes)}",
                                                     style = MaterialTheme.typography.labelSmall,
@@ -330,7 +427,11 @@ fun ToolScreen(
                 // Options Section
                 if (def.options.isNotEmpty()) {
                     item {
-                        ZeltonSurfaceCard {
+                        ZeltonSurfaceCard(
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxWidth()
+                        ) {
                             Text("Options", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(10.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -355,29 +456,52 @@ fun ToolScreen(
                                         is ToolOption.ToggleOption -> {
                                             val checked = state.options[opt.key]?.toBooleanStrictOrNull() ?: opt.defaultValue
                                             Row(
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .toggleable(
+                                                        value = checked,
+                                                        role = Role.Switch,
+                                                        onValueChange = { viewModel.onOptionChanged(opt.key, it.toString()) }
+                                                    )
+                                                    .padding(vertical = 2.dp),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(opt.label, style = MaterialTheme.typography.bodyLarge)
+                                                Text(
+                                                    opt.label,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(Modifier.width(12.dp))
                                                 Switch(
                                                     checked = checked,
-                                                    onCheckedChange = { viewModel.onOptionChanged(opt.key, it.toString()) }
+                                                    onCheckedChange = null
                                                 )
                                             }
                                         }
                                         is ToolOption.SliderOption -> {
                                             val value = state.options[opt.key]?.toFloatOrNull() ?: opt.defaultValue
                                             Column {
-                                                val displayVal = if (opt.step >= 1f) value.roundToInt().toString()
-                                                else String.format(Locale.US, "%.1f", value)
+                                                val displayVal = when {
+                                                    opt.step >= 1f -> value.roundToInt().toString()
+                                                    opt.step < 0.1f -> String.format(Locale.US, "%.2f", value)
+                                                    else -> String.format(Locale.US, "%.1f", value)
+                                                }
                                                 Text(
                                                     "${opt.label}: $displayVal${opt.unit}",
                                                     style = MaterialTheme.typography.labelMedium
                                                 )
                                                 Slider(
                                                     value = value.coerceIn(opt.min, opt.max),
-                                                    onValueChange = { viewModel.onOptionChanged(opt.key, it.toString()) },
+                                                    onValueChange = { raw ->
+                                                        val snapped = if (opt.step > 0f) {
+                                                            val steps = ((raw - opt.min) / opt.step).roundToInt()
+                                                            (opt.min + steps * opt.step).coerceIn(opt.min, opt.max)
+                                                        } else {
+                                                            raw.coerceIn(opt.min, opt.max)
+                                                        }
+                                                        viewModel.onOptionChanged(opt.key, snapped.toString())
+                                                    },
                                                     valueRange = opt.min..opt.max
                                                 )
                                             }
@@ -405,7 +529,9 @@ fun ToolScreen(
                     Button(
                         onClick = viewModel::runNow,
                         enabled = !state.isRunning,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .widthIn(max = 840.dp)
+                            .fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -417,17 +543,10 @@ fun ToolScreen(
                     item {
                         ZeltonLoadingIndicator(
                             message = state.progressMessage.ifBlank { "Processing…" },
-                            progress = state.progress
-                        )
-                    }
-                }
-
-                state.statusMessage?.let { msg ->
-                    item {
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            progress = state.progress,
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxWidth()
                         )
                     }
                 }
@@ -440,10 +559,17 @@ fun ToolScreen(
                                 message = res.message,
                                 line = res.line,
                                 column = res.column,
+                                modifier = Modifier
+                                    .widthIn(max = 840.dp)
+                                    .fillMaxWidth(),
                                 onJumpToError = if (res.line != null && def.inputType == ToolInputType.TEXT) {
                                     {
                                         val offset = computeOffset(textFieldValue.text, res.line!!, res.column ?: 1)
                                         textFieldValue = textFieldValue.copy(selection = TextRange(offset))
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(1)
+                                            runCatching { inputFocusRequester.requestFocus() }
+                                        }
                                     }
                                 } else null
                             )
@@ -454,6 +580,9 @@ fun ToolScreen(
                         if (res.stats.isNotEmpty()) {
                             item {
                                 FlowRow(
+                                    modifier = Modifier
+                                        .widthIn(max = 840.dp)
+                                        .fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -467,7 +596,11 @@ fun ToolScreen(
                             }
                         }
                         item {
-                            ZeltonSurfaceCard {
+                            ZeltonSurfaceCard(
+                                modifier = Modifier
+                                    .widthIn(max = 840.dp)
+                                    .fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,21 +610,22 @@ fun ToolScreen(
                                     Row {
                                         IconButton(onClick = {
                                             clipboard.setText(AnnotatedString(res.text))
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Copied output to clipboard")
+                                            }
                                         }) {
                                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
                                         }
                                         IconButton(onClick = {
-                                            pendingExportText = res
+                                            viewModel.prepareTextExport(res)
                                             createExportDoc.launch("zelton_${def.id}.${res.extension}")
                                         }) {
                                             Icon(Icons.Rounded.Download, contentDescription = "Export")
                                         }
                                         IconButton(onClick = {
-                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, res.text)
+                                            viewModel.shareTextOutput(res, def.id) { intent ->
+                                                launchShareIntent(intent, "Share Output")
                                             }
-                                            context.startActivity(Intent.createChooser(sendIntent, "Share Output"))
                                         }) {
                                             Icon(Icons.Rounded.Share, contentDescription = "Share")
                                         }
@@ -510,6 +644,9 @@ fun ToolScreen(
                         if (res.stats.isNotEmpty()) {
                             item {
                                 FlowRow(
+                                    modifier = Modifier
+                                        .widthIn(max = 840.dp)
+                                        .fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -523,7 +660,11 @@ fun ToolScreen(
                             }
                         }
                         item {
-                            ZeltonSurfaceCard {
+                            ZeltonSurfaceCard(
+                                modifier = Modifier
+                                    .widthIn(max = 840.dp)
+                                    .fillMaxWidth()
+                            ) {
                                 Text(
                                     res.message.ifBlank { "Output ready" },
                                     style = MaterialTheme.typography.titleMedium
@@ -540,6 +681,7 @@ fun ToolScreen(
                                                     .fillMaxWidth()
                                                     .height(220.dp)
                                                     .clip(RoundedCornerShape(12.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
                                             )
                                         }
                                         Row(
@@ -547,7 +689,12 @@ fun ToolScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(file.displayName, style = MaterialTheme.typography.bodyLarge)
+                                                Text(
+                                                    file.displayName,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                                 Text(
                                                     "${file.mimeType} · ${SafFileHelper.formatBytes(file.sizeBytes)}",
                                                     style = MaterialTheme.typography.labelSmall,
@@ -555,7 +702,7 @@ fun ToolScreen(
                                                 )
                                             }
                                             OutlinedButton(onClick = {
-                                                pendingExportFile = file
+                                                viewModel.prepareFileExport(file)
                                                 createExportDoc.launch(file.displayName)
                                             }) {
                                                 Icon(Icons.Rounded.Download, null, Modifier.size(16.dp))
@@ -564,8 +711,13 @@ fun ToolScreen(
                                             }
                                             Spacer(Modifier.width(6.dp))
                                             IconButton(onClick = {
-                                                viewModel.buildShareFileIntent(file)?.let { intent ->
-                                                    context.startActivity(Intent.createChooser(intent, "Share ${file.displayName}"))
+                                                val intent = viewModel.buildShareFileIntent(file)
+                                                if (intent != null) {
+                                                    launchShareIntent(intent, "Share ${file.displayName}")
+                                                } else {
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.showSnackbar("File is no longer available to share")
+                                                    }
                                                 }
                                             }) {
                                                 Icon(Icons.Rounded.Share, contentDescription = "Share")

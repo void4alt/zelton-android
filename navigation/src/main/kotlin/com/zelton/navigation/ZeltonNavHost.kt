@@ -3,13 +3,21 @@ package com.zelton.navigation
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Explore
@@ -20,14 +28,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,92 +109,134 @@ fun ZeltonNavHost(
         )
     }
 
-    val showBottomBar = !currentRoute.startsWith("tool/")
+    val showNavChrome = !currentRoute.startsWith("tool/")
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute.startsWith(tab.basePrefix)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(ZeltonRoutes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
+    LaunchedEffect(incomingFileUri) {
+        if (!incomingFileUri.isNullOrBlank() && !currentRoute.startsWith("home")) {
+            navController.navigate(ZeltonRoutes.HOME) {
+                popUpTo(ZeltonRoutes.HOME) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    val navigateToTab: (NavTab) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(ZeltonRoutes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            bottomBar = {
+                if (showNavChrome && !useRail) {
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute.startsWith(tab.basePrefix)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) }
+                            )
+                        }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = ZeltonRoutes.HOME,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            composable(ZeltonRoutes.HOME) {
-                HomeScreen(
-                    onOpenTool = { toolId, uri ->
-                        navController.navigate(ZeltonRoutes.tool(toolId, uri))
-                    },
-                    onOpenCategory = { cat ->
-                        navController.navigate(ZeltonRoutes.explore(cat))
-                    },
-                    onOpenExplore = {
-                        navController.navigate(ZeltonRoutes.explore())
-                    },
-                    incomingFileUri = incomingFileUri,
-                    onConsumeIncomingFile = onConsumeIncomingFile
-                )
-            }
-            composable(
-                route = ZeltonRoutes.EXPLORE,
-                arguments = listOf(navArgument("category") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                })
-            ) { entry ->
-                val catArg = entry.arguments?.getString("category")
-                val initialCategory = catArg?.let { runCatching { ToolCategory.valueOf(it) }.getOrNull() }
-                ExploreScreen(
-                    initialCategory = initialCategory,
-                    onOpenTool = { toolId ->
-                        navController.navigate(ZeltonRoutes.tool(toolId))
-                    }
-                )
-            }
-            composable(ZeltonRoutes.LIBRARY) {
-                LibraryScreen(
-                    onOpenTool = { toolId, uri ->
-                        navController.navigate(ZeltonRoutes.tool(toolId, uri))
-                    }
-                )
-            }
-            composable(ZeltonRoutes.SETTINGS) {
-                SettingsScreen(appVersionName = appVersionName)
-            }
-            composable(
-                route = ZeltonRoutes.TOOL,
-                arguments = listOf(
-                    navArgument("toolId") { type = NavType.StringType },
-                    navArgument("initialUri") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                )
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
             ) {
-                ToolScreen(onBack = { navController.popBackStack() })
+                if (showNavChrome && useRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        header = {
+                            Spacer(Modifier.height(12.dp))
+                            ZeltonLogoMark(size = 32.dp)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    ) {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute.startsWith(tab.basePrefix)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) }
+                            )
+                        }
+                    }
+                }
+
+                NavHost(
+                    navController = navController,
+                    startDestination = ZeltonRoutes.HOME,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    composable(ZeltonRoutes.HOME) {
+                        HomeScreen(
+                            onOpenTool = { toolId, uri ->
+                                navController.navigate(ZeltonRoutes.tool(toolId, uri))
+                            },
+                            onOpenCategory = { cat ->
+                                navController.navigate(ZeltonRoutes.explore(cat))
+                            },
+                            onOpenExplore = {
+                                navController.navigate(ZeltonRoutes.explore())
+                            },
+                            incomingFileUri = incomingFileUri,
+                            onConsumeIncomingFile = onConsumeIncomingFile
+                        )
+                    }
+                    composable(
+                        route = ZeltonRoutes.EXPLORE,
+                        arguments = listOf(navArgument("category") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        })
+                    ) { entry ->
+                        val catArg = entry.arguments?.getString("category")
+                        val initialCategory = catArg?.let { runCatching { ToolCategory.valueOf(it) }.getOrNull() }
+                        ExploreScreen(
+                            initialCategory = initialCategory,
+                            onOpenTool = { toolId ->
+                                navController.navigate(ZeltonRoutes.tool(toolId))
+                            }
+                        )
+                    }
+                    composable(ZeltonRoutes.LIBRARY) {
+                        LibraryScreen(
+                            onOpenTool = { toolId, uri ->
+                                navController.navigate(ZeltonRoutes.tool(toolId, uri))
+                            }
+                        )
+                    }
+                    composable(ZeltonRoutes.SETTINGS) {
+                        SettingsScreen(appVersionName = appVersionName)
+                    }
+                    composable(
+                        route = ZeltonRoutes.TOOL,
+                        arguments = listOf(
+                            navArgument("toolId") { type = NavType.StringType },
+                            navArgument("initialUri") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }
+                        )
+                    ) {
+                        ToolScreen(onBack = { navController.popBackStack() })
+                    }
+                }
             }
         }
     }
@@ -190,60 +244,74 @@ fun ZeltonNavHost(
 
 @Composable
 private fun OnboardingFlow(onDone: () -> Unit) {
-    var page by remember { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     val slides = listOf(
         "Local-First Utilities" to "Run image, PDF, developer, text, data, audio, and video tools directly on your phone. No accounts or hidden uploads.",
         "Universal File Import" to "Pick any file from storage or share into Zelton. It detects the type and routes straight to matching native tools.",
         "Fast & Modular" to "Engines load on demand to keep startup fast and memory lean on mid-range Android devices."
     )
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .systemBarsPadding(),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ZeltonLogoMark(size = 34.dp)
-                Text("  ZELTON", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ZeltonLogoMark(size = 34.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("ZELTON", style = MaterialTheme.typography.titleLarge)
+                }
+                TextButton(onClick = onDone) { Text("Skip") }
             }
-            TextButton(onClick = onDone) { Text("Skip") }
-        }
 
-        ZeltonSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "${page + 1} / ${slides.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(slides[page].first, style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                slides[page].second,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (page > 0) {
-                OutlinedButton(onClick = { page-- }) { Text("Back") }
-            } else {
-                Spacer(Modifier.height(1.dp))
+            ZeltonSurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
+            ) {
+                Text(
+                    text = "${page + 1} / ${slides.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(slides[page].first, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    slides[page].second,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Button(onClick = {
-                if (page < slides.lastIndex) page++ else onDone()
-            }) {
-                Text(if (page < slides.lastIndex) "Next" else "Start Using Zelton")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (page > 0) {
+                    OutlinedButton(onClick = { page-- }) { Text("Back") }
+                } else {
+                    Spacer(Modifier.height(1.dp))
+                }
+                Button(onClick = {
+                    if (page < slides.lastIndex) page++ else onDone()
+                }) {
+                    Text(if (page < slides.lastIndex) "Next" else "Start Using Zelton")
+                }
             }
         }
     }

@@ -30,17 +30,26 @@ class MainActivity : ComponentActivity() {
     lateinit var preferencesRepository: PreferencesRepository
 
     private var incomingFileUri by mutableStateOf<String?>(null)
+    private var prefsLoaded by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition { !prefsLoaded }
         enableEdgeToEdge()
-        incomingFileUri = extractIncomingUri(intent)
+        incomingFileUri = if (savedInstanceState == null) {
+            extractIncomingUri(intent)
+        } else {
+            savedInstanceState.getString(KEY_INCOMING_FILE_URI)
+        }
 
         setContent {
-            val prefs by preferencesRepository.preferences.collectAsStateWithLifecycle(
-                initialValue = UserPreferences()
+            val prefsState by preferencesRepository.preferences.collectAsStateWithLifecycle(
+                initialValue = null as UserPreferences?
             )
+            val prefs = prefsState
+            if (prefs == null) return@setContent
+            prefsLoaded = true
             val darkTheme = when (prefs.themeMode) {
                 ThemeMode.DARK -> true
                 ThemeMode.LIGHT -> false
@@ -62,8 +71,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_INCOMING_FILE_URI, incomingFileUri)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         incomingFileUri = extractIncomingUri(intent)
     }
 
@@ -75,5 +90,9 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         return uri?.toString()
+    }
+
+    private companion object {
+        const val KEY_INCOMING_FILE_URI = "zelton_incoming_file_uri"
     }
 }
