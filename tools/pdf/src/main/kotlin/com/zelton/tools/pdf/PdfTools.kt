@@ -13,6 +13,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
@@ -41,8 +42,13 @@ import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.StringKey
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Singleton
 class PdfBoxInitializer @Inject constructor(
@@ -254,50 +260,111 @@ object PdfDescriptors {
     )
 }
 
-internal fun parsePageSelection(spec: String, totalPages: Int): List<Int> {
+internal sealed interface PageSelectionResult {
+    data class Valid(val pages: List<Int>) : PageSelectionResult
+    data class Invalid(val errorMessage: String) : PageSelectionResult
+}
+
+internal fun parsePageSelectionStrict(spec: String, totalPages: Int): PageSelectionResult {
+    if (totalPages <= 0) return PageSelectionResult.Invalid("PDF has no pages")
+    val trimmed = spec.trim()
+    if (trimmed.isEmpty()) return PageSelectionResult.Invalid("Enter page numbers (e.g. 1-3,5)")
+    val parts = trimmed.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return PageSelectionResult.Invalid("Enter page numbers (e.g. 1-3,5)")
+
     val result = mutableListOf<Int>()
-    spec.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { part ->
+    for (part in parts) {
         if (part.contains('-')) {
             val bounds = part.split('-')
-            val start = bounds.getOrNull(0)?.trim()?.toIntOrNull()
-            val end = bounds.getOrNull(1)?.trim()?.toIntOrNull()
-            if (start != null && end != null) {
-                val range = if (start <= end) start..end else start downTo end
-                range.forEach { p -> if (p in 1..totalPages) result.add(p) }
+            if (bounds.size != 2) {
+                return PageSelectionResult.Invalid("Invalid page range '$part' for $totalPages-page PDF")
             }
+            val start = bounds[0].trim().toIntOrNull()
+            val end = bounds[1].trim().toIntOrNull()
+            if (start == null || end == null) {
+                return PageSelectionResult.Invalid("Invalid page range '$part' for $totalPages-page PDF")
+            }
+            if (start !in 1..totalPages || end !in 1..totalPages) {
+                return PageSelectionResult.Invalid("Page range '$part' is out of range for $totalPages-page PDF")
+            }
+            val range = if (start <= end) start..end else start downTo end
+            range.forEach { result.add(it) }
         } else {
-            part.toIntOrNull()?.let { p -> if (p in 1..totalPages) result.add(p) }
+            val page = part.toIntOrNull()
+                ?: return PageSelectionResult.Invalid("Invalid page number '$part' for $totalPages-page PDF")
+            if (page !in 1..totalPages) {
+                return PageSelectionResult.Invalid("Page $page is out of range for $totalPages-page PDF")
+            }
+            result.add(page)
         }
     }
-    return result
+    return PageSelectionResult.Valid(result)
 }
+
+internal fun parsePageSelection(spec: String, totalPages: Int): List<Int> =
+    when (val res = parsePageSelectionStrict(spec, totalPages)) {
+        is PageSelectionResult.Valid -> res.pages
+        is PageSelectionResult.Invalid -> emptyList()
+    }
+
+private fun loadPdfDocument(file: File): PDDocument {
+    if (file.length() == 0L) {
+        throw IllegalArgumentException("PDF file is empty (0 bytes)")
+    }
+    return PDDocument.load(file)
+}
+
+private inline fun runPdfTool(block: () -> ToolExecutionResult): ToolExecutionResult =
+    try {
+        block()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: InvalidPasswordException) {
+        ToolExecutionResult.Error("PDF is encrypted / password-protected and cannot be processed")
+    } catch (e: FileNotFoundException) {
+        ToolExecutionResult.Error("Unable to open PDF file: ${e.message ?: "file not found"}")
+    } catch (e: IOException) {
+        ToolExecutionResult.Error("Invalid or corrupted PDF file: ${e.message ?: "unable to parse"}")
+    } catch (_: OutOfMemoryError) {
+        ToolExecutionResult.Error("PDF is too large to process in memory")
+    } catch (e: Exception) {
+        ToolExecutionResult.Error(e.message ?: "PDF processing failed")
+    }
 
 class PdfMergeTool @Inject constructor(
     private val saf: SafFileHelper,
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.merge
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        if (request.inputUris.size < 2) return ToolExecutionResult.Error("Add at least 2 PDF files to merge")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        if (request.inputUris.size < 2) return@runPdfTool ToolExecutionResult.Error("Add at least 2 PDF files to merge")
         init.ensureReady()
         val temps = mutableListOf<File>()
-        return try {
+        val outFile = saf.createOutputFile("merged.pdf")
+        try {
             val merger = PDFMergerUtility()
-            val outFile = saf.createOutputFile("merged.pdf")
             merger.destinationFileName = outFile.absolutePath
             request.inputUris.forEachIndexed { idx, uri ->
+                currentCoroutineContext().ensureActive()
                 onProgress((idx + 1f) / (request.inputUris.size + 1f), "Reading PDF ${idx + 1}…")
                 val f = saf.copyUriToTempFile(uri, "merge_${idx}_")
                 temps.add(f)
+                if (f.length() == 0L) {
+                    outFile.delete()
+                    return@runPdfTool ToolExecutionResult.Error("PDF file #${idx + 1} is empty (0 bytes)")
+                }
                 merger.addSource(f)
             }
             merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
-            val pageTotal = PDDocument.load(outFile).use { it.numberOfPages }
+            val pageTotal = loadPdfDocument(outFile).use { it.numberOfPages }
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "application/pdf", outFile.length())),
                 stats = listOf(StatItem("Files", request.inputUris.size.toString()), StatItem("Total Pages", pageTotal.toString())),
                 message = "Merged ${request.inputUris.size} PDFs ($pageTotal pages)"
             )
+        } catch (t: Throwable) {
+            outFile.delete()
+            throw t
         } finally {
             temps.forEach { it.delete() }
         }
@@ -309,36 +376,53 @@ class PdfSplitTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.split
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "split_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        val outFiles = mutableListOf<GeneratedFile>()
+        try {
+            loadPdfDocument(temp).use { doc ->
+                if (doc.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
                 val mode = request.optionString("mode", "Extract Range")
-                val outFiles = mutableListOf<GeneratedFile>()
                 if (mode == "Every Page Separately") {
                     val splitter = Splitter()
                     val pages = splitter.split(doc)
-                    pages.forEachIndexed { idx, part ->
-                        part.use { p ->
+                    try {
+                        pages.forEachIndexed { idx, part ->
+                            currentCoroutineContext().ensureActive()
                             val out = saf.createOutputFile("page_${idx + 1}.pdf")
-                            p.save(out)
-                            outFiles.add(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length()))
+                            try {
+                                part.save(out)
+                                outFiles.add(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length()))
+                            } catch (t: Throwable) {
+                                out.delete()
+                                throw t
+                            }
                         }
+                    } finally {
+                        pages.forEach { runCatching { it.close() } }
                     }
                 } else {
-                    val selected = parsePageSelection(request.optionString("range", "1"), doc.numberOfPages)
-                    if (selected.isEmpty()) {
-                        return ToolExecutionResult.Error("Invalid page range for ${doc.numberOfPages}-page PDF")
+                    val selected = when (val parsed = parsePageSelectionStrict(request.optionString("range", "1"), doc.numberOfPages)) {
+                        is PageSelectionResult.Valid -> parsed.pages
+                        is PageSelectionResult.Invalid -> return@runPdfTool ToolExecutionResult.Error(parsed.errorMessage)
                     }
                     PDDocument().use { newDoc ->
                         selected.forEach { pageNum ->
+                            currentCoroutineContext().ensureActive()
                             newDoc.importPage(doc.getPage(pageNum - 1))
                         }
                         val out = saf.createOutputFile("extracted_pages.pdf")
-                        newDoc.save(out)
-                        outFiles.add(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length()))
+                        try {
+                            newDoc.save(out)
+                            outFiles.add(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length()))
+                        } catch (t: Throwable) {
+                            out.delete()
+                            throw t
+                        }
                     }
                 }
                 ToolExecutionResult.FileOutput(
@@ -347,6 +431,9 @@ class PdfSplitTool @Inject constructor(
                     message = "Split complete (${outFiles.size} file(s))"
                 )
             }
+        } catch (t: Throwable) {
+            outFiles.forEach { File(it.filePath).delete() }
+            throw t
         } finally {
             temp.delete()
         }
@@ -358,19 +445,39 @@ class PdfRotateTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.rotate
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
+        val degStr = request.optionString("degrees", "90").trim()
+        val deg = degStr.toIntOrNull()
+            ?: return@runPdfTool ToolExecutionResult.Error("Rotation angle must be a multiple of 90°")
+        if (deg % 90 != 0) {
+            return@runPdfTool ToolExecutionResult.Error("Rotation angle must be a multiple of 90°")
+        }
         init.ensureReady()
-        val deg = request.optionString("degrees", "90").toIntOrNull() ?: 90
         val temp = saf.copyUriToTempFile(uri, "rot_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
+                if (doc.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
+                if (doc.isEncrypted && doc.currentAccessPermission?.canModify() == false) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF is encrypted and restricts modifications")
+                }
+                if (doc.isEncrypted) {
+                    doc.isAllSecurityToBeRemoved = true
+                }
                 for (i in 0 until doc.numberOfPages) {
+                    currentCoroutineContext().ensureActive()
                     val page = doc.getPage(i)
-                    page.rotation = (page.rotation + deg) % 360
+                    page.rotation = ((page.rotation + deg) % 360 + 360) % 360
                 }
                 val out = saf.createOutputFile("rotated_${deg}.pdf")
-                doc.save(out)
+                try {
+                    doc.save(out)
+                } catch (t: Throwable) {
+                    out.delete()
+                    throw t
+                }
                 ToolExecutionResult.FileOutput(
                     files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                     message = "Rotated ${doc.numberOfPages} page(s) by ${deg}°"
@@ -387,30 +494,44 @@ class PdfCompressTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.compress
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val quality = request.optionInt("quality", 65) / 100f
-        val dpi = request.optionInt("dpi", 120).toFloat()
+        val dpi = request.optionInt("dpi", 120).toFloat().coerceIn(36f, 300f)
         val temp = saf.copyUriToTempFile(uri, "cmp_")
         val origBytes = temp.length()
-        return try {
-            PDDocument.load(temp).use { src ->
+        try {
+            loadPdfDocument(temp).use { src ->
+                if (src.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
                 val renderer = PDFRenderer(src)
                 PDDocument().use { dst ->
                     for (i in 0 until src.numberOfPages) {
+                        currentCoroutineContext().ensureActive()
                         onProgress((i + 1f) / src.numberOfPages, "Optimizing page ${i + 1}/${src.numberOfPages}…")
-                        val bmp = renderer.renderImageWithDPI(i, dpi)
-                        val page = PDPage(PDRectangle(bmp.width.toFloat(), bmp.height.toFloat()))
-                        dst.addPage(page)
-                        val pdImage = JPEGFactory.createFromImage(dst, bmp, quality.coerceIn(0.2f, 0.95f))
-                        PDPageContentStream(dst, page).use { cs ->
-                            cs.drawImage(pdImage, 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+                        val box = src.getPage(i).mediaBox ?: PDRectangle.LETTER
+                        val safeDpi = minOf(dpi, 4096f * 72f / maxOf(box.width, box.height, 1f)).coerceAtLeast(1f)
+                        val bmp = renderer.renderImageWithDPI(i, safeDpi)
+                        try {
+                            val page = PDPage(PDRectangle(bmp.width.toFloat(), bmp.height.toFloat()))
+                            dst.addPage(page)
+                            val pdImage = JPEGFactory.createFromImage(dst, bmp, quality.coerceIn(0.2f, 0.95f))
+                            PDPageContentStream(dst, page).use { cs ->
+                                cs.drawImage(pdImage, 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+                            }
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
                         }
-                        bmp.recycle()
                     }
                     val out = saf.createOutputFile("compressed.pdf")
-                    dst.save(out)
+                    try {
+                        dst.save(out)
+                    } catch (t: Throwable) {
+                        out.delete()
+                        throw t
+                    }
                     ToolExecutionResult.FileOutput(
                         files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                         stats = listOf(
@@ -432,42 +553,70 @@ class PdfToImagesTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.pdfToImages
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val format = request.optionString("format", "PNG")
-        val dpi = request.optionInt("dpi", 144).toFloat()
+        val dpi = request.optionInt("dpi", 144).toFloat().coerceIn(36f, 300f)
         val temp = saf.copyUriToTempFile(uri, "p2i_")
-        return try {
-            val outFiles = mutableListOf<GeneratedFile>()
+        val outFiles = mutableListOf<GeneratedFile>()
+        try {
+            if (temp.length() == 0L) {
+                return@runPdfTool ToolExecutionResult.Error("PDF file is empty (0 bytes)")
+            }
             // Prefer native Android PdfRenderer when available for crisp system font rendering, fallback to PdfBox
             runCatching {
                 ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
+                        if (renderer.pageCount <= 0) return@use
                         val scale = dpi / 72f
                         for (i in 0 until renderer.pageCount) {
+                            currentCoroutineContext().ensureActive()
                             onProgress((i + 1f) / renderer.pageCount, "Rendering page ${i + 1}/${renderer.pageCount}…")
                             renderer.openPage(i).use { page ->
-                                val w = (page.width * scale).toInt().coerceAtLeast(1)
-                                val h = (page.height * scale).toInt().coerceAtLeast(1)
+                                var w = (page.width * scale).toInt().coerceAtLeast(1)
+                                var h = (page.height * scale).toInt().coerceAtLeast(1)
+                                val maxSide = maxOf(w, h)
+                                if (maxSide > 4096) {
+                                    val ratio = 4096f / maxSide
+                                    w = (w * ratio).toInt().coerceAtLeast(1)
+                                    h = (h * ratio).toInt().coerceAtLeast(1)
+                                }
                                 val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(Color.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                outFiles.add(ImageEngine.saveBitmap(saf, bmp, "page_${i + 1}", format, 92))
-                                bmp.recycle()
+                                try {
+                                    bmp.eraseColor(Color.WHITE)
+                                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    outFiles.add(ImageEngine.saveBitmap(saf, bmp, "page_${i + 1}", format, 92))
+                                } finally {
+                                    if (!bmp.isRecycled) bmp.recycle()
+                                }
                             }
                         }
                     }
                 }
+            }.onFailure { err ->
+                outFiles.forEach { File(it.filePath).delete() }
+                outFiles.clear()
+                if (err is CancellationException) throw err
             }
 
             if (outFiles.isEmpty()) {
-                PDDocument.load(temp).use { doc ->
+                loadPdfDocument(temp).use { doc ->
+                    if (doc.numberOfPages == 0) {
+                        return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                    }
                     val renderer = PDFRenderer(doc)
                     for (i in 0 until doc.numberOfPages) {
-                        val bmp = renderer.renderImageWithDPI(i, dpi)
-                        outFiles.add(ImageEngine.saveBitmap(saf, bmp, "page_${i + 1}", format, 92))
-                        bmp.recycle()
+                        currentCoroutineContext().ensureActive()
+                        onProgress((i + 1f) / doc.numberOfPages, "Rendering page ${i + 1}/${doc.numberOfPages}…")
+                        val box = doc.getPage(i).mediaBox ?: PDRectangle.LETTER
+                        val safeDpi = minOf(dpi, 4096f * 72f / maxOf(box.width, box.height, 1f)).coerceAtLeast(1f)
+                        val bmp = renderer.renderImageWithDPI(i, safeDpi)
+                        try {
+                            outFiles.add(ImageEngine.saveBitmap(saf, bmp, "page_${i + 1}", format, 92))
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
                     }
                 }
             }
@@ -477,6 +626,9 @@ class PdfToImagesTool @Inject constructor(
                 stats = listOf(StatItem("Pages", outFiles.size.toString())),
                 message = "Rendered ${outFiles.size} image(s)"
             )
+        } catch (t: Throwable) {
+            outFiles.forEach { File(it.filePath).delete() }
+            throw t
         } finally {
             temp.delete()
         }
@@ -488,17 +640,24 @@ class ImagesToPdfTool @Inject constructor(
     private val saf: SafFileHelper
 ) : ZeltonTool {
     override val definition = PdfDescriptors.imagesToPdf
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        if (request.inputUris.isEmpty()) return ToolExecutionResult.Error("Select at least 1 image")
-        val bitmaps = request.inputUris.map { ImageEngine.decodeSafely(saf, it, 2400).first }
-        val out = saf.createOutputFile("images_document.pdf")
-        ImageEngine.imagesToPdf(context, bitmaps, out)
-        bitmaps.forEach { it.recycle() }
-        return ToolExecutionResult.FileOutput(
-            files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
-            stats = listOf(StatItem("Pages", request.inputUris.size.toString())),
-            message = "Built ${request.inputUris.size}-page PDF"
-        )
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = try {
+        if (request.inputUris.isEmpty()) {
+            ToolExecutionResult.Error("Select at least 1 image")
+        } else {
+            val out = saf.createOutputFile("images_document.pdf")
+            ImageEngine.imagesToPdfFromUris(context, saf, request.inputUris, out, 2400, onProgress)
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
+                stats = listOf(StatItem("Pages", request.inputUris.size.toString())),
+                message = "Built ${request.inputUris.size}-page PDF"
+            )
+        }
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: OutOfMemoryError) {
+        ToolExecutionResult.Error("Image is too large to process in memory")
+    } catch (e: Exception) {
+        ToolExecutionResult.Error(e.message ?: "Failed to build PDF from images")
     }
 }
 
@@ -507,12 +666,12 @@ class PdfExtractTextTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.extractText
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "txt_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
                 val text = PDFTextStripper().getText(doc).trim()
                 val words = Regex("\\b\\w+\\b").findAll(text).count()
                 ToolExecutionResult.TextOutput(
@@ -532,14 +691,20 @@ class PdfMetadataTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.metadata
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "meta_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
                 val info = doc.documentInformation
                 if (request.optionBoolean("strip", false)) {
+                    if (doc.isEncrypted && doc.currentAccessPermission?.canModify() == false) {
+                        return@runPdfTool ToolExecutionResult.Error("PDF is encrypted and restricts modifications")
+                    }
+                    if (doc.isEncrypted) {
+                        doc.isAllSecurityToBeRemoved = true
+                    }
                     info.title = null
                     info.author = null
                     info.subject = null
@@ -547,8 +712,13 @@ class PdfMetadataTool @Inject constructor(
                     info.creator = null
                     info.producer = null
                     val out = saf.createOutputFile("pdf_metadata_stripped.pdf")
-                    doc.save(out)
-                    return ToolExecutionResult.FileOutput(
+                    try {
+                        doc.save(out)
+                    } catch (t: Throwable) {
+                        out.delete()
+                        throw t
+                    }
+                    return@runPdfTool ToolExecutionResult.FileOutput(
                         files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                         message = "Metadata stripped and PDF exported"
                     )
@@ -579,23 +749,36 @@ class PdfReorderTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.reorder
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "reord_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
+                if (doc.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
                 val spec = request.optionString("order", "reverse").trim()
+                if (spec.isEmpty()) {
+                    return@runPdfTool ToolExecutionResult.Error("Provide valid 1-based page numbers or 'reverse'")
+                }
                 val order = if (spec.equals("reverse", true)) {
                     (doc.numberOfPages downTo 1).toList()
                 } else {
-                    parsePageSelection(spec, doc.numberOfPages)
+                    when (val parsed = parsePageSelectionStrict(spec, doc.numberOfPages)) {
+                        is PageSelectionResult.Valid -> parsed.pages
+                        is PageSelectionResult.Invalid -> return@runPdfTool ToolExecutionResult.Error(parsed.errorMessage)
+                    }
                 }
-                if (order.isEmpty()) return ToolExecutionResult.Error("Provide valid 1-based page numbers or 'reverse'")
                 PDDocument().use { dst ->
                     order.forEach { p -> dst.importPage(doc.getPage(p - 1)) }
                     val out = saf.createOutputFile("reordered.pdf")
-                    dst.save(out)
+                    try {
+                        dst.save(out)
+                    } catch (t: Throwable) {
+                        out.delete()
+                        throw t
+                    }
                     ToolExecutionResult.FileOutput(
                         files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                         stats = listOf(StatItem("Pages", order.size.toString())),
@@ -614,20 +797,38 @@ class PdfDeletePagesTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.deletePages
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "del_")
-        return try {
-            PDDocument.load(temp).use { doc ->
-                val toDelete = parsePageSelection(request.optionString("pages", ""), doc.numberOfPages).toSet()
-                if (toDelete.isEmpty()) return ToolExecutionResult.Error("Specify valid page numbers to delete")
-                if (toDelete.size >= doc.numberOfPages) return ToolExecutionResult.Error("Cannot delete all pages of the PDF")
+        try {
+            loadPdfDocument(temp).use { doc ->
+                if (doc.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
+                if (doc.isEncrypted && doc.currentAccessPermission?.canModify() == false) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF is encrypted and restricts modifications")
+                }
+                val toDelete = when (val parsed = parsePageSelectionStrict(request.optionString("pages", ""), doc.numberOfPages)) {
+                    is PageSelectionResult.Valid -> parsed.pages.toSet()
+                    is PageSelectionResult.Invalid -> return@runPdfTool ToolExecutionResult.Error(parsed.errorMessage)
+                }
+                if (toDelete.size >= doc.numberOfPages) {
+                    return@runPdfTool ToolExecutionResult.Error("Cannot delete all pages of the PDF")
+                }
+                if (doc.isEncrypted) {
+                    doc.isAllSecurityToBeRemoved = true
+                }
                 for (p in toDelete.sortedDescending()) {
                     doc.removePage(p - 1)
                 }
                 val out = saf.createOutputFile("pages_deleted.pdf")
-                doc.save(out)
+                try {
+                    doc.save(out)
+                } catch (t: Throwable) {
+                    out.delete()
+                    throw t
+                }
                 ToolExecutionResult.FileOutput(
                     files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                     stats = listOf(StatItem("Remaining Pages", doc.numberOfPages.toString())),
@@ -645,19 +846,29 @@ class PdfWatermarkTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.watermark
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
-        val text = request.optionString("text", "CONFIDENTIAL")
-        if (text.isBlank()) return ToolExecutionResult.Error("Enter watermark text")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
+        val cleanText = request.optionString("text", "CONFIDENTIAL").replace('\r', ' ').replace('\n', ' ').trim()
+        if (cleanText.isBlank()) return@runPdfTool ToolExecutionResult.Error("Enter watermark text")
         init.ensureReady()
         val opacity = request.optionFloat("opacity", 0.25f).coerceIn(0.05f, 0.9f)
         val temp = saf.copyUriToTempFile(uri, "wm_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
+                if (doc.numberOfPages == 0) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF has no pages")
+                }
+                if (doc.isEncrypted && doc.currentAccessPermission?.canModify() == false) {
+                    return@runPdfTool ToolExecutionResult.Error("PDF is encrypted and restricts modifications")
+                }
+                if (doc.isEncrypted) {
+                    doc.isAllSecurityToBeRemoved = true
+                }
                 val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = opacity }
                 for (i in 0 until doc.numberOfPages) {
+                    currentCoroutineContext().ensureActive()
                     val page = doc.getPage(i)
-                    val box = page.mediaBox
+                    val box = page.mediaBox ?: PDRectangle.LETTER
                     PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
                         cs.setGraphicsStateParameters(gs)
                         cs.beginText()
@@ -665,12 +876,23 @@ class PdfWatermarkTool @Inject constructor(
                         cs.setNonStrokingColor(124f / 255f, 92f / 255f, 1f)
                         val m = Matrix.getRotateInstance(Math.toRadians(35.0), box.width * 0.25f, box.height * 0.35f)
                         cs.setTextMatrix(m)
-                        cs.showText(text)
+                        try {
+                            cs.showText(cleanText)
+                        } catch (_: IllegalArgumentException) {
+                            return@runPdfTool ToolExecutionResult.Error(
+                                "Watermark text contains characters not supported by standard PDF font"
+                            )
+                        }
                         cs.endText()
                     }
                 }
                 val out = saf.createOutputFile("watermarked.pdf")
-                doc.save(out)
+                try {
+                    doc.save(out)
+                } catch (t: Throwable) {
+                    out.delete()
+                    throw t
+                }
                 ToolExecutionResult.FileOutput(
                     files = listOf(GeneratedFile(out.absolutePath, out.name, "application/pdf", out.length())),
                     message = "Watermarked ${doc.numberOfPages} page(s)"
@@ -687,14 +909,14 @@ class PdfPageCountTool @Inject constructor(
     private val init: PdfBoxInitializer
 ) : ZeltonTool {
     override val definition = PdfDescriptors.pageCount
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a PDF file")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runPdfTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runPdfTool ToolExecutionResult.Error("Select a PDF file")
         init.ensureReady()
         val temp = saf.copyUriToTempFile(uri, "cnt_")
-        return try {
-            PDDocument.load(temp).use { doc ->
+        try {
+            loadPdfDocument(temp).use { doc ->
                 val lines = (0 until doc.numberOfPages).map { idx ->
-                    val box = doc.getPage(idx).mediaBox
+                    val box = doc.getPage(idx).mediaBox ?: PDRectangle.LETTER
                     val orient = if (box.width >= box.height) "Landscape" else "Portrait"
                     "Page ${idx + 1}: ${box.width.toInt()} × ${box.height.toInt()} pt ($orient)"
                 }

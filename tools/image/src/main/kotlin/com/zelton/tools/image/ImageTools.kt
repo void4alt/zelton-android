@@ -34,6 +34,9 @@ import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 object ImageDescriptors {
     val compress = ToolDefinition(
@@ -378,18 +381,35 @@ object ImageDescriptors {
     )
 }
 
+private inline fun runImageTool(block: () -> ToolExecutionResult): ToolExecutionResult =
+    try {
+        block()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: OutOfMemoryError) {
+        ToolExecutionResult.Error("Image is too large to process in memory")
+    } catch (e: Exception) {
+        ToolExecutionResult.Error(e.message ?: "Image processing failed")
+    }
+
 class ImageCompressTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.compress
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, origBytes) = ImageEngine.decodeSafely(saf, uri)
+        val out: GeneratedFile
+        val dims: String
+        try {
+            val format = request.optionString("format", "JPEG")
+            val quality = request.optionInt("quality", 75)
+            out = ImageEngine.saveBitmap(saf, bmp, "compressed", format, quality)
+            dims = "${bmp.width}×${bmp.height}"
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
         val format = request.optionString("format", "JPEG")
-        val quality = request.optionInt("quality", 75)
-        val out = ImageEngine.saveBitmap(saf, bmp, "compressed", format, quality)
-        val dims = "${bmp.width}×${bmp.height}"
-        bmp.recycle()
         val savedPct = if (origBytes > 0) ((origBytes - out.sizeBytes) * 100.0 / origBytes).roundToInt() else 0
-        return ToolExecutionResult.FileOutput(
+        ToolExecutionResult.FileOutput(
             files = listOf(out),
             stats = listOf(
                 StatItem("Dimensions", dims),
@@ -403,231 +423,295 @@ class ImageCompressTool @Inject constructor(private val saf: SafFileHelper) : Ze
 
 class ImageConvertTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.convert
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
         val format = request.optionString("format", "PNG")
         val quality = request.optionInt("quality", 90)
-        val out = ImageEngine.saveBitmap(saf, bmp, "converted", format, quality)
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Converted to $format")
+        val out = try {
+            ImageEngine.saveBitmap(saf, bmp, "converted", format, quality)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        ToolExecutionResult.FileOutput(listOf(out), message = "Converted to $format")
     }
 }
 
 class ImageResizeTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.resize
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
-        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val targetW = request.optionString("width", "1080").toIntOrNull()?.coerceIn(1, 8192)
-            ?: return ToolExecutionResult.Error("Enter valid width")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val rawWidth = request.optionString("width", "1080").trim()
+        val parsedW = rawWidth.toIntOrNull() ?: return@runImageTool ToolExecutionResult.Error("Enter valid width")
+        if (parsedW !in 1..8192) {
+            return@runImageTool ToolExecutionResult.Error("Width must be between 1 and 8192")
+        }
         val keepAspect = request.optionBoolean("keepAspect", true)
-        val rawH = request.optionString("height", "").toIntOrNull()
-        val targetH = if (keepAspect || rawH == null) {
-            ((targetW.toDouble() / bmp.width) * bmp.height).roundToInt().coerceAtLeast(1)
-        } else rawH.coerceIn(1, 8192)
-        val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
-        val out = ImageEngine.saveBitmap(saf, scaled, "resized_${targetW}x${targetH}", "PNG", 100)
-        if (scaled != bmp) scaled.recycle()
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(
-            files = listOf(out),
-            stats = listOf(StatItem("New Size", "${targetW}×${targetH}")),
-            message = "Resized to ${targetW}×${targetH}"
-        )
+        val rawHeightStr = request.optionString("height", "").trim()
+        val parsedH = if (!keepAspect && rawHeightStr.isNotEmpty()) {
+            val h = rawHeightStr.toIntOrNull() ?: return@runImageTool ToolExecutionResult.Error("Enter valid height")
+            if (h !in 1..8192) return@runImageTool ToolExecutionResult.Error("Height must be between 1 and 8192")
+            h
+        } else {
+            null
+        }
+        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+        var scaled: Bitmap? = null
+        try {
+            val targetH = parsedH ?: ((parsedW.toDouble() / bmp.width) * bmp.height).roundToInt().coerceIn(1, 8192)
+            scaled = Bitmap.createScaledBitmap(bmp, parsedW, targetH, true)
+            val out = ImageEngine.saveBitmap(saf, scaled, "resized_${parsedW}x${targetH}", "PNG", 100)
+            ToolExecutionResult.FileOutput(
+                files = listOf(out),
+                stats = listOf(StatItem("New Size", "${parsedW}×${targetH}")),
+                message = "Resized to ${parsedW}×${targetH}"
+            )
+        } finally {
+            if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class ImageCropTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.crop
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val ratio = request.optionString("ratio", "1:1 Square")
-        val inset = request.optionInt("insetPct", 10).coerceIn(0, 45)
-        val (cropW, cropH) = when (ratio) {
-            "1:1 Square" -> {
-                val s = minOf(bmp.width, bmp.height)
-                s to s
+        var cropped: Bitmap? = null
+        try {
+            val ratio = request.optionString("ratio", "1:1 Square")
+            val inset = request.optionInt("insetPct", 10).coerceIn(0, 45)
+            val (rawCropW, rawCropH) = when (ratio) {
+                "1:1 Square" -> {
+                    val s = minOf(bmp.width, bmp.height)
+                    s to s
+                }
+                "4:3" -> fitAspect(bmp.width, bmp.height, 4.0 / 3.0)
+                "16:9" -> fitAspect(bmp.width, bmp.height, 16.0 / 9.0)
+                else -> {
+                    val factor = (100 - 2 * inset) / 100.0
+                    (bmp.width * factor).roundToInt().coerceAtLeast(1) to (bmp.height * factor).roundToInt().coerceAtLeast(1)
+                }
             }
-            "4:3" -> fitAspect(bmp.width, bmp.height, 4.0 / 3.0)
-            "16:9" -> fitAspect(bmp.width, bmp.height, 16.0 / 9.0)
-            else -> {
-                val factor = (100 - 2 * inset) / 100.0
-                (bmp.width * factor).roundToInt().coerceAtLeast(1) to (bmp.height * factor).roundToInt().coerceAtLeast(1)
-            }
+            val cropW = rawCropW.coerceIn(1, bmp.width)
+            val cropH = rawCropH.coerceIn(1, bmp.height)
+            val x = ((bmp.width - cropW) / 2).coerceIn(0, bmp.width - cropW)
+            val y = ((bmp.height - cropH) / 2).coerceIn(0, bmp.height - cropH)
+            cropped = Bitmap.createBitmap(bmp, x, y, cropW, cropH)
+            val out = ImageEngine.saveBitmap(saf, cropped, "cropped", "PNG", 100)
+            ToolExecutionResult.FileOutput(
+                files = listOf(out),
+                stats = listOf(StatItem("Cropped", "${cropW}×${cropH}")),
+                message = "Cropped ($ratio)"
+            )
+        } finally {
+            if (cropped != null && cropped !== bmp && !cropped.isRecycled) cropped.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
         }
-        val x = ((bmp.width - cropW) / 2).coerceAtLeast(0)
-        val y = ((bmp.height - cropH) / 2).coerceAtLeast(0)
-        val cropped = Bitmap.createBitmap(bmp, x, y, cropW, cropH)
-        val out = ImageEngine.saveBitmap(saf, cropped, "cropped", "PNG", 100)
-        if (cropped != bmp) cropped.recycle()
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(
-            files = listOf(out),
-            stats = listOf(StatItem("Cropped", "${cropW}×${cropH}")),
-            message = "Cropped ($ratio)"
-        )
     }
 
     private fun fitAspect(w: Int, h: Int, target: Double): Pair<Int, Int> {
         val cur = w.toDouble() / h
-        return if (cur > target) (h * target).roundToInt().coerceAtLeast(1) to h
-        else w to (w / target).roundToInt().coerceAtLeast(1)
+        return if (cur > target) (h * target).roundToInt().coerceIn(1, w) to h
+        else w to (w / target).roundToInt().coerceIn(1, h)
     }
 }
 
 class ImageRotateTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.rotate
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val degStr = request.optionString("angle", "90°").removeSuffix("°").trim()
+        val deg = if (degStr.isEmpty()) 90f else {
+            degStr.toFloatOrNull()?.takeIf { it.isFinite() }
+                ?: return@runImageTool ToolExecutionResult.Error("Invalid rotation angle")
+        }
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val deg = request.optionString("angle", "90°").removeSuffix("°").toFloatOrNull() ?: 90f
-        val rotated = ImageEngine.rotateBitmap(bmp, deg)
-        val out = ImageEngine.saveBitmap(saf, rotated, "rotated", "PNG", 100)
-        if (rotated != bmp) rotated.recycle()
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Rotated ${deg.roundToInt()}°")
+        var rotated: Bitmap? = null
+        try {
+            rotated = ImageEngine.rotateBitmap(bmp, deg)
+            val out = ImageEngine.saveBitmap(saf, rotated, "rotated", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Rotated ${deg.roundToInt()}°")
+        } finally {
+            if (rotated != null && rotated !== bmp && !rotated.isRecycled) rotated.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class ImageFlipTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.flip
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
-        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val dir = request.optionString("direction", "Horizontal")
-        val flipped = ImageEngine.flipBitmap(bmp, dir == "Horizontal" || dir == "Both", dir == "Vertical" || dir == "Both")
-        val out = ImageEngine.saveBitmap(saf, flipped, "flipped", "PNG", 100)
-        if (flipped != bmp) flipped.recycle()
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Flipped $dir")
+        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+        var flipped: Bitmap? = null
+        try {
+            flipped = ImageEngine.flipBitmap(bmp, dir == "Horizontal" || dir == "Both", dir == "Vertical" || dir == "Both")
+            val out = ImageEngine.saveBitmap(saf, flipped, "flipped", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Flipped $dir")
+        } finally {
+            if (flipped != null && flipped !== bmp && !flipped.isRecycled) flipped.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class ImageFiltersTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.filters
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val brightness = request.optionFloat("brightness", 0f).takeIf { it.isFinite() } ?: 0f
+        val contrast = request.optionFloat("contrast", 1f).takeIf { it.isFinite() } ?: 1f
+        val saturation = request.optionFloat("saturation", 1.2f).takeIf { it.isFinite() } ?: 1.2f
+        val cm = ImageEngine.adjustBcs(brightness, contrast, saturation)
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val cm = ImageEngine.adjustBcs(
-            request.optionFloat("brightness", 0f),
-            request.optionFloat("contrast", 1f),
-            request.optionFloat("saturation", 1.2f)
-        )
-        val filtered = ImageEngine.applyColorMatrix(bmp, cm)
-        val out = ImageEngine.saveBitmap(saf, filtered, "filtered", "JPEG", 92)
-        filtered.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Filters applied")
+        var filtered: Bitmap? = null
+        try {
+            filtered = ImageEngine.applyColorMatrix(bmp, cm)
+            val out = ImageEngine.saveBitmap(saf, filtered, "filtered", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Filters applied")
+        } finally {
+            if (filtered != null && !filtered.isRecycled) filtered.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class GrayscaleTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.grayscale
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val cm = ColorMatrix().apply { setSaturation(0f) }
-        val gray = ImageEngine.applyColorMatrix(bmp, cm)
-        val out = ImageEngine.saveBitmap(saf, gray, "grayscale", "JPEG", 92)
-        gray.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Converted to grayscale")
+        var gray: Bitmap? = null
+        try {
+            val cm = ColorMatrix().apply { setSaturation(0f) }
+            gray = ImageEngine.applyColorMatrix(bmp, cm)
+            val out = ImageEngine.saveBitmap(saf, gray, "grayscale", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Converted to grayscale")
+        } finally {
+            if (gray != null && !gray.isRecycled) gray.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class SepiaTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.sepia
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val sepia = ImageEngine.applyColorMatrix(bmp, ImageEngine.sepiaMatrix())
-        val out = ImageEngine.saveBitmap(saf, sepia, "sepia", "JPEG", 92)
-        sepia.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Sepia filter applied")
+        var sepia: Bitmap? = null
+        try {
+            sepia = ImageEngine.applyColorMatrix(bmp, ImageEngine.sepiaMatrix())
+            val out = ImageEngine.saveBitmap(saf, sepia, "sepia", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Sepia filter applied")
+        } finally {
+            if (sepia != null && !sepia.isRecycled) sepia.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class WatermarkTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.watermark
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val text = request.optionString("text", "© Zelton")
-        if (text.isBlank()) return ToolExecutionResult.Error("Enter watermark text")
+        if (text.isBlank()) return@runImageTool ToolExecutionResult.Error("Enter watermark text")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(outBmp)
-        val alpha = (request.optionInt("opacity", 55) * 255 / 100).coerceIn(10, 255)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            this.alpha = alpha
-            textSize = (outBmp.width * 0.05f).coerceAtLeast(24f)
-            typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(4f, 2f, 2f, Color.argb(alpha, 0, 0, 0))
+        var outBmp: Bitmap? = null
+        try {
+            outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
+                ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for watermarking")
+            val canvas = Canvas(outBmp)
+            val alpha = (request.optionInt("opacity", 55) * 255 / 100).coerceIn(10, 255)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                this.alpha = alpha
+                textSize = (outBmp.width * 0.05f).coerceAtLeast(24f)
+                typeface = Typeface.DEFAULT_BOLD
+                setShadowLayer(4f, 2f, 2f, Color.argb(alpha, 0, 0, 0))
+            }
+            val bounds = Rect()
+            paint.getTextBounds(text, 0, text.length, bounds)
+            val pad = outBmp.width * 0.04f
+            val (x, y) = when (request.optionString("position", "Bottom Right")) {
+                "Center" -> (outBmp.width - bounds.width()) / 2f to (outBmp.height + bounds.height()) / 2f
+                "Bottom Left" -> pad to outBmp.height - pad
+                else -> (outBmp.width - bounds.width() - pad) to (outBmp.height - pad)
+            }
+            canvas.drawText(text, x, y, paint)
+            val out = ImageEngine.saveBitmap(saf, outBmp, "watermarked", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Watermark applied")
+        } finally {
+            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
         }
-        val bounds = Rect()
-        paint.getTextBounds(text, 0, text.length, bounds)
-        val pad = outBmp.width * 0.04f
-        val (x, y) = when (request.optionString("position", "Bottom Right")) {
-            "Center" -> (outBmp.width - bounds.width()) / 2f to (outBmp.height + bounds.height()) / 2f
-            "Bottom Left" -> pad to outBmp.height - pad
-            else -> (outBmp.width - bounds.width() - pad) to (outBmp.height - pad)
-        }
-        canvas.drawText(text, x, y, paint)
-        val out = ImageEngine.saveBitmap(saf, outBmp, "watermarked", "PNG", 100)
-        outBmp.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Watermark applied")
     }
 }
 
 class ImageMetadataTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.metadata
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val temp = saf.copyUriToTempFile(uri, "exif_")
-        val exif = ExifInterface(temp)
-        val tags = listOf(
-            ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME,
-            ExifInterface.TAG_IMAGE_WIDTH, ExifInterface.TAG_IMAGE_LENGTH,
-            ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_F_NUMBER,
-            ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
-            ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE
-        )
-        val lines = tags.mapNotNull { tag ->
-            exif.getAttribute(tag)?.let { "$tag: $it" }
-        }
-        if (request.optionBoolean("stripExif", false)) {
-            val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-            val out = ImageEngine.saveBitmap(saf, bmp, "exif_stripped", "JPEG", 95)
-            bmp.recycle()
-            temp.delete()
-            return ToolExecutionResult.FileOutput(
-                files = listOf(out),
-                stats = listOf(StatItem("EXIF Tags Found", lines.size.toString())),
-                message = "Saved metadata-clean image"
+        try {
+            if (temp.length() == 0L) {
+                return@runImageTool ToolExecutionResult.Error("Image file is empty (0 bytes)")
+            }
+            val exif = ExifInterface(temp)
+            val tags = listOf(
+                ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME,
+                ExifInterface.TAG_IMAGE_WIDTH, ExifInterface.TAG_IMAGE_LENGTH,
+                ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE
             )
+            val lines = tags.mapNotNull { tag ->
+                exif.getAttribute(tag)?.let { "$tag: $it" }
+            }
+            if (request.optionBoolean("stripExif", false)) {
+                val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+                val out = try {
+                    ImageEngine.saveBitmap(saf, bmp, "exif_stripped", "JPEG", 95)
+                } finally {
+                    if (!bmp.isRecycled) bmp.recycle()
+                }
+                return@runImageTool ToolExecutionResult.FileOutput(
+                    files = listOf(out),
+                    stats = listOf(StatItem("EXIF Tags Found", lines.size.toString())),
+                    message = "Saved metadata-clean image"
+                )
+            }
+            val body = if (lines.isEmpty()) "No EXIF metadata tags present." else lines.joinToString("\n")
+            ToolExecutionResult.TextOutput(
+                text = body,
+                stats = listOf(StatItem("Tags", lines.size.toString()))
+            )
+        } finally {
+            temp.delete()
         }
-        temp.delete()
-        val body = if (lines.isEmpty()) "No EXIF metadata tags present." else lines.joinToString("\n")
-        return ToolExecutionResult.TextOutput(
-            text = body,
-            stats = listOf(StatItem("Tags", lines.size.toString()))
-        )
     }
 }
 
 class ColorExtractTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.colorExtract
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 1024)
-        val count = request.optionInt("count", 6)
-        val colors = ImageEngine.extractDominantColors(bmp, count)
-        bmp.recycle()
+        val colors = try {
+            val count = request.optionInt("count", 6)
+            ImageEngine.extractDominantColors(bmp, count)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
         val report = colors.joinToString("\n") { (c, pct) ->
             val hex = String.format(Locale.US, "#%02X%02X%02X", Color.red(c), Color.green(c), Color.blue(c))
             "$hex · rgb(${Color.red(c)}, ${Color.green(c)}, ${Color.blue(c)}) · ${String.format(Locale.US, "%.1f", pct)}%"
         }
-        return ToolExecutionResult.TextOutput(
+        ToolExecutionResult.TextOutput(
             text = report.ifBlank { "No opaque colors detected" },
             stats = listOf(StatItem("Colors", colors.size.toString()))
         )
@@ -636,164 +720,217 @@ class ColorExtractTool @Inject constructor(private val saf: SafFileHelper) : Zel
 
 class PaletteGeneratorTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.palette
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 1024)
-        val colors = ImageEngine.extractDominantColors(bmp, 5)
-        bmp.recycle()
-        if (colors.isEmpty()) return ToolExecutionResult.Error("No colors extracted")
+        val colors = try {
+            ImageEngine.extractDominantColors(bmp, 5)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        if (colors.isEmpty()) return@runImageTool ToolExecutionResult.Error("No colors extracted")
         val swatchW = 200
         val w = swatchW * colors.size
         val h = 280
         val card = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(card)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 26f
-            typeface = Typeface.MONOSPACE
-            textAlign = Paint.Align.CENTER
+        try {
+            val canvas = Canvas(card)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 26f
+                typeface = Typeface.MONOSPACE
+                textAlign = Paint.Align.CENTER
+            }
+            colors.forEachIndexed { idx, (c, _) ->
+                paint.color = c
+                canvas.drawRect(idx * swatchW.toFloat(), 0f, (idx + 1) * swatchW.toFloat(), h - 60f, paint)
+                paint.color = Color.parseColor("#131720")
+                canvas.drawRect(idx * swatchW.toFloat(), h - 60f, (idx + 1) * swatchW.toFloat(), h.toFloat(), paint)
+                textPaint.color = Color.WHITE
+                val hex = String.format(Locale.US, "#%02X%02X%02X", Color.red(c), Color.green(c), Color.blue(c))
+                canvas.drawText(hex, idx * swatchW + swatchW / 2f, h - 22f, textPaint)
+            }
+            val out = ImageEngine.saveBitmap(saf, card, "palette", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Generated ${colors.size}-color palette")
+        } finally {
+            if (!card.isRecycled) card.recycle()
         }
-        colors.forEachIndexed { idx, (c, _) ->
-            paint.color = c
-            canvas.drawRect(idx * swatchW.toFloat(), 0f, (idx + 1) * swatchW.toFloat(), h - 60f, paint)
-            paint.color = Color.parseColor("#131720")
-            canvas.drawRect(idx * swatchW.toFloat(), h - 60f, (idx + 1) * swatchW.toFloat(), h.toFloat(), paint)
-            textPaint.color = Color.WHITE
-            val hex = String.format(Locale.US, "#%02X%02X%02X", Color.red(c), Color.green(c), Color.blue(c))
-            canvas.drawText(hex, idx * swatchW + swatchW / 2f, h - 22f, textPaint)
-        }
-        val out = ImageEngine.saveBitmap(saf, card, "palette", "PNG", 100)
-        card.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Generated ${colors.size}-color palette")
     }
 }
 
 class PixelateTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.pixelate
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val outBmp = ImageEngine.pixelate(bmp, request.optionInt("block", 16))
-        val out = ImageEngine.saveBitmap(saf, outBmp, "pixelated", "PNG", 100)
-        if (outBmp != bmp) outBmp.recycle()
-        bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Pixelated image")
+        var outBmp: Bitmap? = null
+        try {
+            outBmp = ImageEngine.pixelate(bmp, request.optionInt("block", 16))
+            val out = ImageEngine.saveBitmap(saf, outBmp, "pixelated", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Pixelated image")
+        } finally {
+            if (outBmp != null && outBmp !== bmp && !outBmp.isRecycled) outBmp.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class BlurTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.blur
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 2048)
-        val outBmp = ImageEngine.boxBlur(bmp, request.optionInt("radius", 6))
-        val out = ImageEngine.saveBitmap(saf, outBmp, "blurred", "JPEG", 92)
-        outBmp.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Blur applied")
+        var outBmp: Bitmap? = null
+        try {
+            outBmp = ImageEngine.boxBlur(bmp, request.optionInt("radius", 6))
+            val out = ImageEngine.saveBitmap(saf, outBmp, "blurred", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Blur applied")
+        } finally {
+            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class SharpenTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.sharpen
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val amount = request.optionFloat("amount", 0.8f).takeIf { it.isFinite() }?.coerceIn(0f, 5f) ?: 0.8f
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 2048)
-        val outBmp = ImageEngine.sharpen(bmp, request.optionFloat("amount", 0.8f))
-        val out = ImageEngine.saveBitmap(saf, outBmp, "sharpened", "JPEG", 94)
-        outBmp.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Image sharpened")
+        var outBmp: Bitmap? = null
+        try {
+            outBmp = ImageEngine.sharpen(bmp, amount)
+            val out = ImageEngine.saveBitmap(saf, outBmp, "sharpened", "JPEG", 94)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Image sharpened")
+        } finally {
+            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 
 class MemeGeneratorTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.meme
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        val outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(outBmp)
-        val textSize = (outBmp.width * 0.08f).coerceAtLeast(32f)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            this.textSize = textSize
-            typeface = Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.CENTER
+        var outBmp: Bitmap? = null
+        try {
+            outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
+                ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for meme generation")
+            val canvas = Canvas(outBmp)
+            val textSize = (outBmp.width * 0.08f).coerceAtLeast(32f)
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                this.textSize = textSize
+                typeface = Typeface.DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+            }
+            val stroke = Paint(fill).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = textSize * 0.14f
+            }
+            val top = request.optionString("topText", "").uppercase(Locale.ROOT)
+            val bottom = request.optionString("bottomText", "").uppercase(Locale.ROOT)
+            if (top.isNotBlank()) {
+                canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, stroke)
+                canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, fill)
+            }
+            if (bottom.isNotBlank()) {
+                canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, stroke)
+                canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, fill)
+            }
+            val out = ImageEngine.saveBitmap(saf, outBmp, "meme", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Meme created")
+        } finally {
+            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
         }
-        val stroke = Paint(fill).apply {
-            color = Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = textSize * 0.14f
-        }
-        val top = request.optionString("topText", "").uppercase(Locale.ROOT)
-        val bottom = request.optionString("bottomText", "").uppercase(Locale.ROOT)
-        if (top.isNotBlank()) {
-            canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, stroke)
-            canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, fill)
-        }
-        if (bottom.isNotBlank()) {
-            canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, stroke)
-            canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, fill)
-        }
-        val out = ImageEngine.saveBitmap(saf, outBmp, "meme", "JPEG", 92)
-        outBmp.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Meme created")
     }
 }
 
 class ScreenshotStitcherTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.stitch
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        if (request.inputUris.size < 2) return ToolExecutionResult.Error("Select at least 2 images to stitch")
-        val bitmaps = request.inputUris.map { ImageEngine.decodeSafely(saf, it, 2048).first }
-        val vertical = request.optionString("direction", "Vertical") == "Vertical"
-        val outW = if (vertical) bitmaps.maxOf { it.width } else bitmaps.sumOf { it.width }
-        val outH = if (vertical) bitmaps.sumOf { it.height } else bitmaps.maxOf { it.height }
-        val stitched = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(stitched)
-        canvas.drawColor(Color.BLACK)
-        var offset = 0f
-        bitmaps.forEach { b ->
-            if (vertical) {
-                canvas.drawBitmap(b, 0f, offset, null)
-                offset += b.height
-            } else {
-                canvas.drawBitmap(b, offset, 0f, null)
-                offset += b.width
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        if (request.inputUris.size < 2) return@runImageTool ToolExecutionResult.Error("Select at least 2 images to stitch")
+        val perImgMax = (4096 / request.inputUris.size.coerceAtLeast(1)).coerceIn(512, 2048)
+        val bitmaps = mutableListOf<Bitmap>()
+        var stitched: Bitmap? = null
+        try {
+            request.inputUris.forEach { uri ->
+                currentCoroutineContext().ensureActive()
+                bitmaps.add(ImageEngine.decodeSafely(saf, uri, perImgMax).first)
             }
-            b.recycle()
+            val vertical = request.optionString("direction", "Vertical") == "Vertical"
+            val outWL = if (vertical) bitmaps.maxOf { it.width.toLong() } else bitmaps.sumOf { it.width.toLong() }
+            val outHL = if (vertical) bitmaps.sumOf { it.height.toLong() } else bitmaps.maxOf { it.height.toLong() }
+            if (outWL > 16384L || outHL > 16384L) {
+                return@runImageTool ToolExecutionResult.Error("Combined stitched dimensions (${outWL}×${outHL}) exceed memory limit")
+            }
+            val outW = outWL.toInt()
+            val outH = outHL.toInt()
+            stitched = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(stitched)
+            canvas.drawColor(Color.BLACK)
+            var offset = 0f
+            bitmaps.forEach { b ->
+                if (vertical) {
+                    canvas.drawBitmap(b, 0f, offset, null)
+                    offset += b.height
+                } else {
+                    canvas.drawBitmap(b, offset, 0f, null)
+                    offset += b.width
+                }
+                if (!b.isRecycled) b.recycle()
+            }
+            val out = ImageEngine.saveBitmap(saf, stitched, "stitched", "PNG", 100)
+            ToolExecutionResult.FileOutput(
+                files = listOf(out),
+                stats = listOf(StatItem("Images", request.inputUris.size.toString()), StatItem("Dimensions", "${outW}×${outH}")),
+                message = "Stitched ${request.inputUris.size} images"
+            )
+        } finally {
+            bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            if (stitched != null && !stitched.isRecycled) stitched.recycle()
         }
-        val out = ImageEngine.saveBitmap(saf, stitched, "stitched", "PNG", 100)
-        stitched.recycle()
-        return ToolExecutionResult.FileOutput(
-            files = listOf(out),
-            stats = listOf(StatItem("Images", request.inputUris.size.toString()), StatItem("Dimensions", "${outW}×${outH}")),
-            message = "Stitched ${request.inputUris.size} images"
-        )
     }
 }
 
 class ContactSheetTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.contactSheet
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        if (request.inputUris.isEmpty()) return ToolExecutionResult.Error("Add one or more images")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Add one or more images")
         val cols = request.optionInt("columns", 3).coerceIn(2, 6)
         val thumbSize = 360
-        val bitmaps = request.inputUris.map { ImageEngine.decodeSafely(saf, it, 1024).first }
-        val rows = ceil(bitmaps.size.toDouble() / cols).toInt().coerceAtLeast(1)
-        val sheet = Bitmap.createBitmap(cols * thumbSize, rows * thumbSize, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(sheet)
-        canvas.drawColor(Color.parseColor("#0B0D12"))
-        bitmaps.forEachIndexed { idx, b ->
-            val r = idx / cols
-            val c = idx % cols
-            val scaled = Bitmap.createScaledBitmap(b, thumbSize - 16, thumbSize - 16, true)
-            canvas.drawBitmap(scaled, c * thumbSize + 8f, r * thumbSize + 8f, null)
-            if (scaled != b) scaled.recycle()
-            b.recycle()
+        val rows = ceil(request.inputUris.size.toDouble() / cols).toInt().coerceAtLeast(1)
+        if (rows * thumbSize > 16384) {
+            return@runImageTool ToolExecutionResult.Error("Too many images for contact sheet memory limit")
         }
-        val out = ImageEngine.saveBitmap(saf, sheet, "contact_sheet", "JPEG", 92)
-        sheet.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Generated ${cols}×${rows} contact sheet")
+        val sheet = Bitmap.createBitmap(cols * thumbSize, rows * thumbSize, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(sheet)
+            canvas.drawColor(Color.parseColor("#0B0D12"))
+            request.inputUris.forEachIndexed { idx, uri ->
+                currentCoroutineContext().ensureActive()
+                val (b, _) = ImageEngine.decodeSafely(saf, uri, 1024)
+                var scaled: Bitmap? = null
+                try {
+                    val r = idx / cols
+                    val c = idx % cols
+                    scaled = Bitmap.createScaledBitmap(b, thumbSize - 16, thumbSize - 16, true)
+                    canvas.drawBitmap(scaled, c * thumbSize + 8f, r * thumbSize + 8f, null)
+                } finally {
+                    if (scaled != null && scaled !== b && !scaled.isRecycled) scaled.recycle()
+                    if (!b.isRecycled) b.recycle()
+                }
+            }
+            val out = ImageEngine.saveBitmap(saf, sheet, "contact_sheet", "JPEG", 92)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Generated ${cols}×${rows} contact sheet")
+        } finally {
+            if (!sheet.isRecycled) sheet.recycle()
+        }
     }
 }
 
@@ -802,13 +939,11 @@ class ImageToPdfTool @Inject constructor(
     private val saf: SafFileHelper
 ) : ZeltonTool {
     override val definition = ImageDescriptors.imageToPdf
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        if (request.inputUris.isEmpty()) return ToolExecutionResult.Error("Add one or more images")
-        val bitmaps = request.inputUris.map { ImageEngine.decodeSafely(saf, it, 2400).first }
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Add one or more images")
         val outFile = saf.createOutputFile("images_to_pdf.pdf")
-        ImageEngine.imagesToPdf(context, bitmaps, outFile)
-        bitmaps.forEach { it.recycle() }
-        return ToolExecutionResult.FileOutput(
+        ImageEngine.imagesToPdfFromUris(context, saf, request.inputUris, outFile, 2400, onProgress)
+        ToolExecutionResult.FileOutput(
             files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "application/pdf", outFile.length())),
             stats = listOf(StatItem("Pages", request.inputUris.size.toString())),
             message = "Created ${request.inputUris.size}-page PDF"
@@ -818,15 +953,20 @@ class ImageToPdfTool @Inject constructor(
 
 class BackgroundRemovalTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.bgRemove
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select an image first")
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
+        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, 2048)
-        val mode = request.optionString("mode", "Auto Corner")
-        val tol = request.optionInt("tolerance", 45)
-        val result = ImageEngine.removeSolidBackground(bmp, tol, mode)
-        val out = ImageEngine.saveBitmap(saf, result, "bg_removed", "PNG", 100)
-        result.recycle(); bmp.recycle()
-        return ToolExecutionResult.FileOutput(listOf(out), message = "Background removed ($mode)")
+        var result: Bitmap? = null
+        try {
+            val mode = request.optionString("mode", "Auto Corner")
+            val tol = request.optionInt("tolerance", 45)
+            result = ImageEngine.removeSolidBackground(bmp, tol, mode)
+            val out = ImageEngine.saveBitmap(saf, result, "bg_removed", "PNG", 100)
+            ToolExecutionResult.FileOutput(listOf(out), message = "Background removed ($mode)")
+        } finally {
+            if (result != null && !result.isRecycled) result.recycle()
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 }
 

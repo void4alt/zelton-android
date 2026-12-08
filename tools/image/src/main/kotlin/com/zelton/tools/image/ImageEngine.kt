@@ -3,12 +3,9 @@ package com.zelton.tools.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.os.Build
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -28,21 +25,82 @@ import kotlin.math.roundToInt
 
 object ImageEngine {
 
+    private fun hasSupportedImageSignature(bytes: ByteArray): Boolean {
+        if (bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+        ) return true
+        if (bytes.size >= 3 &&
+            (bytes[0].toInt() and 0xFF) == 0xFF &&
+            (bytes[1].toInt() and 0xFF) == 0xD8 &&
+            (bytes[2].toInt() and 0xFF) == 0xFF
+        ) return true
+        if (bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        ) return true
+        if (bytes.size >= 6 &&
+            bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()
+        ) return true
+        if (bytes.size >= 2 && bytes[0] == 'B'.code.toByte() && bytes[1] == 'M'.code.toByte()) return true
+        if (bytes.size >= 12 &&
+            bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
+            bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte()
+        ) return true
+        if (bytes.size >= 4 && (
+                (bytes[0] == 0x49.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x2A.toByte() && bytes[3] == 0x00.toByte()) ||
+                    (bytes[0] == 0x4D.toByte() && bytes[1] == 0x4D.toByte() && bytes[2] == 0x00.toByte() && bytes[3] == 0x2A.toByte()) ||
+                    (bytes[0] == 0.toByte() && bytes[1] == 0.toByte() && (bytes[2] == 1.toByte() || bytes[2] == 2.toByte()) && bytes[3] == 0.toByte())
+                )
+        ) return true
+        return false
+    }
+
     fun decodeSafely(saf: SafFileHelper, uriString: String, maxDimension: Int = 4096): Pair<Bitmap, Long> {
+        val maxDim = maxDimension.coerceAtLeast(1)
         val bytes = saf.readBytes(uriString, maxBytes = 48L * 1024L * 1024L)
+        if (bytes.isEmpty()) {
+            throw IllegalArgumentException("Image file is empty (0 bytes)")
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if ((!hasSupportedImageSignature(bytes) && bounds.outMimeType.isNullOrBlank()) ||
+            bounds.outWidth <= 0 || bounds.outHeight <= 0
+        ) {
+            throw IllegalArgumentException("Unsupported or corrupted image file")
+        }
         var sample = 1
-        while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
             sample *= 2
         }
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+        var currentSample = sample
+        var bmp: Bitmap? = null
+        var lastOom: OutOfMemoryError? = null
+        for (attempt in 0..1) {
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = currentSample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            try {
+                bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                break
+            } catch (oom: OutOfMemoryError) {
+                lastOom = oom
+                currentSample *= 2
+            }
         }
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-            ?: throw IllegalArgumentException("Unsupported or corrupted image file")
-        return bmp to bytes.size.toLong()
+        if (bmp == null && lastOom != null) {
+            throw IllegalStateException("Image is too large to decode into memory")
+        }
+        val decoded = bmp ?: throw IllegalArgumentException("Unsupported or corrupted image file")
+        if (decoded.width <= 0 || decoded.height <= 0) {
+            decoded.recycle()
+            throw IllegalArgumentException("Unsupported or corrupted image file")
+        }
+        return decoded to bytes.size.toLong()
     }
 
     fun compressFormat(formatName: String): Pair<Bitmap.CompressFormat, String> = when (formatName.uppercase(Locale.ROOT)) {
@@ -66,6 +124,28 @@ object ImageEngine {
         else -> "image/jpeg"
     }
 
+    internal fun flattenOnWhite(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val a = (c ushr 24) and 0xFF
+            if (a == 255) continue
+            if (a == 0) {
+                pixels[i] = Color.WHITE
+            } else {
+                val inv = 255 - a
+                val r = (((c ushr 16) and 0xFF) * a + 255 * inv + 127) / 255
+                val g = (((c ushr 8) and 0xFF) * a + 255 * inv + 127) / 255
+                val b = ((c and 0xFF) * a + 255 * inv + 127) / 255
+                pixels[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.RGB_565)
+    }
+
     fun saveBitmap(
         saf: SafFileHelper,
         bitmap: Bitmap,
@@ -75,20 +155,52 @@ object ImageEngine {
     ): GeneratedFile {
         val (fmt, ext) = compressFormat(formatName)
         val file = saf.createOutputFile("${baseName}.$ext")
-        file.outputStream().use { out ->
-            bitmap.compress(fmt, quality.coerceIn(1, 100), out)
+        var toSave: Bitmap? = null
+        try {
+            toSave = if (fmt == Bitmap.CompressFormat.JPEG &&
+                (bitmap.hasAlpha() || bitmap.config != Bitmap.Config.RGB_565)
+            ) {
+                flattenOnWhite(bitmap)
+            } else {
+                bitmap
+            }
+            val ok = file.outputStream().use { out ->
+                toSave.compress(fmt, quality.coerceIn(1, 100), out)
+            }
+            if (!ok || file.length() == 0L) {
+                file.delete()
+                throw IllegalStateException("Failed to encode image as ${ext.uppercase(Locale.ROOT)}")
+            }
+        } catch (t: Throwable) {
+            file.delete()
+            throw t
+        } finally {
+            if (toSave != null && toSave !== bitmap && !toSave.isRecycled) {
+                toSave.recycle()
+            }
         }
         return GeneratedFile(file.absolutePath, file.name, mimeForExt(ext), file.length())
     }
 
     fun applyColorMatrix(src: Bitmap, matrix: ColorMatrix): Bitmap {
-        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(matrix)
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val m = matrix.array
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val a = (c ushr 24) and 0xFF
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+            val nr = (m[0] * r + m[1] * g + m[2] * b + m[3] * a + m[4]).roundToInt().coerceIn(0, 255)
+            val ng = (m[5] * r + m[6] * g + m[7] * b + m[8] * a + m[9]).roundToInt().coerceIn(0, 255)
+            val nb = (m[10] * r + m[11] * g + m[12] * b + m[13] * a + m[14]).roundToInt().coerceIn(0, 255)
+            val na = (m[15] * r + m[16] * g + m[17] * b + m[18] * a + m[19]).roundToInt().coerceIn(0, 255)
+            pixels[i] = (na shl 24) or (nr shl 16) or (ng shl 8) or nb
         }
-        canvas.drawBitmap(src, 0f, 0f, paint)
-        return out
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
     fun sepiaMatrix(): ColorMatrix = ColorMatrix(
@@ -123,10 +235,21 @@ object ImageEngine {
     }
 
     fun flipBitmap(src: Bitmap, horizontal: Boolean, vertical: Boolean): Bitmap {
-        val m = Matrix().apply {
-            postScale(if (horizontal) -1f else 1f, if (vertical) -1f else 1f)
+        if (!horizontal && !vertical) return src
+        val w = src.width
+        val h = src.height
+        val srcPixels = IntArray(w * h)
+        src.getPixels(srcPixels, 0, w, 0, 0, w, h)
+        val dstPixels = IntArray(w * h)
+        for (y in 0 until h) {
+            val dstRow = (if (vertical) h - 1 - y else y) * w
+            val srcRow = y * w
+            for (x in 0 until w) {
+                val dx = if (horizontal) w - 1 - x else x
+                dstPixels[dstRow + dx] = srcPixels[srcRow + x]
+            }
         }
-        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        return Bitmap.createBitmap(dstPixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
     fun pixelate(src: Bitmap, blockSize: Int): Bitmap {
@@ -134,9 +257,11 @@ object ImageEngine {
         val smallW = max(1, src.width / b)
         val smallH = max(1, src.height / b)
         val down = Bitmap.createScaledBitmap(src, smallW, smallH, false)
-        val up = Bitmap.createScaledBitmap(down, src.width, src.height, false)
-        if (down != src) down.recycle()
-        return up
+        return try {
+            Bitmap.createScaledBitmap(down, src.width, src.height, false)
+        } finally {
+            if (down !== src && !down.isRecycled) down.recycle()
+        }
     }
 
     fun boxBlur(src: Bitmap, radius: Int): Bitmap {
@@ -224,8 +349,11 @@ object ImageEngine {
     fun extractDominantColors(src: Bitmap, count: Int = 5): List<Pair<Int, Float>> {
         val scaled = Bitmap.createScaledBitmap(src, 48, 48, true)
         val pixels = IntArray(48 * 48)
-        scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
-        if (scaled != src) scaled.recycle()
+        try {
+            scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
+        } finally {
+            if (scaled !== src && !scaled.isRecycled) scaled.recycle()
+        }
         val buckets = HashMap<Int, Int>()
         var total = 0
         for (p in pixels) {
@@ -276,17 +404,71 @@ object ImageEngine {
     }
 
     fun imagesToPdf(context: Context, bitmaps: List<Bitmap>, outFile: File) {
-        PDFBoxResourceLoader.init(context.applicationContext)
-        PDDocument().use { doc ->
-            bitmaps.forEach { bmp ->
-                val page = PDPage(PDRectangle(bmp.width.toFloat(), bmp.height.toFloat()))
-                doc.addPage(page)
-                val pdImage = JPEGFactory.createFromImage(doc, bmp, 0.90f)
-                PDPageContentStream(doc, page).use { cs ->
-                    cs.drawImage(pdImage, 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+        try {
+            PDFBoxResourceLoader.init(context.applicationContext)
+            PDDocument().use { doc ->
+                bitmaps.forEach { bmp ->
+                    val printable = if (bmp.hasAlpha() || bmp.config != Bitmap.Config.RGB_565) {
+                        flattenOnWhite(bmp)
+                    } else {
+                        bmp
+                    }
+                    try {
+                        val page = PDPage(PDRectangle(printable.width.toFloat(), printable.height.toFloat()))
+                        doc.addPage(page)
+                        val pdImage = JPEGFactory.createFromImage(doc, printable, 0.90f)
+                        PDPageContentStream(doc, page).use { cs ->
+                            cs.drawImage(pdImage, 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+                        }
+                    } finally {
+                        if (printable !== bmp && !printable.isRecycled) printable.recycle()
+                    }
                 }
+                doc.save(outFile)
             }
-            doc.save(outFile)
+        } catch (t: Throwable) {
+            outFile.delete()
+            throw t
+        }
+    }
+
+    fun imagesToPdfFromUris(
+        context: Context,
+        saf: SafFileHelper,
+        uris: List<String>,
+        outFile: File,
+        maxDimension: Int = 2400,
+        onProgress: (Float, String) -> Unit = { _, _ -> }
+    ) {
+        try {
+            PDFBoxResourceLoader.init(context.applicationContext)
+            PDDocument().use { doc ->
+                uris.forEachIndexed { idx, uri ->
+                    onProgress((idx + 1f) / uris.size.coerceAtLeast(1), "Adding image ${idx + 1}/${uris.size}…")
+                    val (bmp, _) = decodeSafely(saf, uri, maxDimension)
+                    var printable: Bitmap? = null
+                    try {
+                        printable = if (bmp.hasAlpha() || bmp.config != Bitmap.Config.RGB_565) {
+                            flattenOnWhite(bmp)
+                        } else {
+                            bmp
+                        }
+                        val page = PDPage(PDRectangle(printable.width.toFloat(), printable.height.toFloat()))
+                        doc.addPage(page)
+                        val pdImage = JPEGFactory.createFromImage(doc, printable, 0.90f)
+                        PDPageContentStream(doc, page).use { cs ->
+                            cs.drawImage(pdImage, 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+                        }
+                    } finally {
+                        if (printable != null && printable !== bmp && !printable.isRecycled) printable.recycle()
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                }
+                doc.save(outFile)
+            }
+        } catch (t: Throwable) {
+            outFile.delete()
+            throw t
         }
     }
 }
