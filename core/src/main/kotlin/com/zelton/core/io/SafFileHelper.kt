@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -91,12 +92,21 @@ class SafFileHelper @Inject constructor(
     }
 
     fun readBytes(uriString: String, maxBytes: Long = 32L * 1024L * 1024L): ByteArray {
+        require(maxBytes >= 0L) { "maxBytes must be non-negative" }
         openInputStream(uriString)?.use { input ->
-            val buffer = input.readBytes()
-            if (buffer.size > maxBytes) {
-                throw IllegalArgumentException("File exceeds maximum in-memory limit of ${formatBytes(maxBytes)}")
+            val output = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var totalBytes = 0L
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                totalBytes += read
+                if (totalBytes > maxBytes) {
+                    throw IllegalArgumentException("File exceeds maximum in-memory limit of ${formatBytes(maxBytes)}")
+                }
+                output.write(chunk, 0, read)
             }
-            return buffer
+            return output.toByteArray()
         }
         throw IllegalStateException("Unable to open input stream for $uriString")
     }
