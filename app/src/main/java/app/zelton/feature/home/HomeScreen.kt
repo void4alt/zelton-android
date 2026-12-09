@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -83,6 +84,7 @@ import app.zelton.domain.ToolSpec
 import app.zelton.feature.tool.ToolViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -217,7 +219,12 @@ fun HomeScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 12.dp, top = 8.dp)
-                            .offset(x = glide.dp, y = (-glide / 3f).dp)
+                            .offset {
+                                IntOffset(
+                                    x = (glide * density).roundToInt(),
+                                    y = (-glide / 3f * density).roundToInt()
+                                )
+                            }
                             .size(124.dp)
                     )
                     Column(
