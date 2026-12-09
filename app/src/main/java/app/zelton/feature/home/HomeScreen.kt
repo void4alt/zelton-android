@@ -16,8 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +37,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +64,11 @@ import app.zelton.designsystem.HoneyBrush
 import app.zelton.designsystem.HoneyGradientCard
 import app.zelton.designsystem.HoneycombDecoration
 import app.zelton.designsystem.PixelBadge
+import app.zelton.designsystem.PixelDaisy
+import app.zelton.designsystem.PixelFlower
 import app.zelton.designsystem.PixelNumberStyle
+import app.zelton.designsystem.PixelSparkle
+import app.zelton.designsystem.PollenField
 import app.zelton.designsystem.PixelSearchBar
 import app.zelton.designsystem.SectionHeader
 import app.zelton.designsystem.SilkscreenFamily
@@ -67,9 +78,11 @@ import app.zelton.designsystem.ZeltonGreen
 import app.zelton.designsystem.iconForCategory
 import app.zelton.domain.ToolCategory
 import app.zelton.domain.ToolRegistry
+import app.zelton.core.share.ShareInbox
 import app.zelton.domain.ToolSpec
 import app.zelton.feature.tool.ToolViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun HomeScreen(
@@ -83,10 +96,56 @@ fun HomeScreen(
     var query by remember { mutableStateOf("") }
     var importSuggestions by remember { mutableStateOf<List<ToolSpec>?>(null) }
     var beeState by remember { mutableStateOf(BeeState.WELCOME) }
+    var beeGlide by remember { mutableFloatStateOf(0f) }
+    val listState = rememberLazyListState()
+    val glide by animateFloatAsState(
+        targetValue = beeGlide,
+        animationSpec = tween(durationMillis = 600, easing = LinearOutSlowInEasing),
+        label = "bee-glide"
+    )
+
+    val shared by ShareInbox.incoming.collectAsStateWithLifecycle()
+    LaunchedEffect(shared) {
+        val incoming = shared ?: return@LaunchedEffect
+        val mime = if (incoming.mime == "*/*" || incoming.mime == "application/octet-stream") {
+            context.contentResolver.getType(incoming.uri) ?: incoming.mime
+        } else {
+            incoming.mime
+        }
+        importSuggestions = suggestTools(mime)
+        ShareInbox.consume()
+    }
 
     LaunchedEffect(Unit) {
         delay(1700)
-        beeState = BeeState.IDLE
+        if (beeState == BeeState.WELCOME && !listState.isScrollInProgress) {
+            beeState = BeeState.IDLE
+        }
+    }
+
+    LaunchedEffect(listState) {
+        var lastPosition = 0
+        snapshotFlow {
+            listState.isScrollInProgress to
+                (listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset)
+        }.collectLatest { (scrolling, position) ->
+            if (beeState == BeeState.WELCOME) {
+                lastPosition = position
+                return@collectLatest
+            }
+            if (scrolling) {
+                beeState = BeeState.FLYING
+                val delta = position - lastPosition
+                if (delta != 0) {
+                    beeGlide = (beeGlide + delta * 0.04f).coerceIn(-16f, 16f)
+                }
+            } else {
+                delay(650)
+                beeState = BeeState.IDLE
+                beeGlide = 0f
+            }
+            lastPosition = position
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -96,7 +155,7 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item {
             Row(
                 modifier = Modifier
@@ -146,11 +205,19 @@ fun HomeScreen(
                         alpha = 0.10f,
                         cell = 26.dp
                     )
+                    PollenField(
+                        modifier = Modifier.fillMaxSize(),
+                        count = 22,
+                        seed = 7,
+                        tint = DeepEspresso,
+                        alpha = 0.10f
+                    )
                     BeeMascot(
                         state = beeState,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 12.dp, top = 8.dp)
+                            .offset(x = glide.dp, y = (-glide / 3f).dp)
                             .size(124.dp)
                     )
                     Column(
@@ -158,6 +225,13 @@ fun HomeScreen(
                             .align(Alignment.CenterStart)
                             .padding(start = 18.dp, end = 96.dp)
                     ) {
+                        Text(
+                            greetingForNow() + "  ·  THE HIVE IS OPEN",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepEspresso.copy(alpha = 0.62f),
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             "POCKET-SIZED TOOLS,\nFRESH FROM THE HIVE.",
                             style = TextStyle(
@@ -170,10 +244,24 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "108 local utilities for images, PDFs, code, data and everyday maths.",
+                            ToolRegistry.count.toString() + " local utilities for images, PDFs, code, data and everyday maths.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepEspresso.copy(alpha = 0.78f)
                         )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 10.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            PixelDaisy(Modifier.size(16.dp), alpha = 0.85f)
+                            PixelFlower(Modifier.size(20.dp), alpha = 0.9f)
+                            PixelSparkle(Modifier.size(10.dp), alpha = 0.7f)
+                        }
                     }
                 }
             }
@@ -435,6 +523,15 @@ fun HomeScreen(
                 }) { Text("Browse all tools") }
             }
         )
+    }
+}
+
+private fun greetingForNow(): String {
+    return when (java.time.LocalTime.now().hour) {
+        in 5..11 -> "GOOD MORNING"
+        in 12..16 -> "GOOD AFTERNOON"
+        in 17..21 -> "GOOD EVENING"
+        else -> "UP LATE WITH THE HIVE"
     }
 }
 

@@ -124,6 +124,14 @@ fun ZeltonBackground(content: @Composable () -> Unit) {
                 .height(360.dp),
             alpha = 0.06f
         )
+        PollenField(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(360.dp),
+            count = 26,
+            seed = 41,
+            alpha = 0.10f
+        )
         content()
     }
 }
@@ -387,6 +395,20 @@ fun EmptyState(
                 modifier = Modifier
                     .padding(start = 92.dp, top = 70.dp)
                     .size(42.dp)
+            )
+            PixelDaisy(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, bottom = 6.dp)
+                    .size(22.dp),
+                alpha = 0.85f
+            )
+            PixelSparkle(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 34.dp, top = 22.dp)
+                    .size(12.dp),
+                alpha = 0.6f
             )
         }
         Spacer(Modifier.height(10.dp))
