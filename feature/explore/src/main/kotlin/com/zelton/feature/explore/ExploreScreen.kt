@@ -3,7 +3,6 @@ package com.zelton.feature.explore
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,10 +13,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -64,7 +63,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.zelton.designsystem.components.LocalStatusBadge
+import com.zelton.designsystem.components.BeeMascot
+import com.zelton.designsystem.components.BeeState
 import com.zelton.designsystem.components.ZeltonCategoryChip
 import com.zelton.designsystem.components.ZeltonEmptyState
 import com.zelton.designsystem.components.ZeltonLoadingState
@@ -154,10 +154,22 @@ class ExploreViewModel @Inject constructor(
         )
     )
 
-    fun setQuery(value: String) { queryFlow.value = value }
-    fun setCategory(category: ToolCategory?) { categoryFlow.value = category }
-    fun setSort(sort: ToolSortOption) { sortFlow.value = sort }
-    fun toggleFavoritesOnly() { favoritesOnlyFlow.value = !favoritesOnlyFlow.value }
+    fun setQuery(value: String) {
+        queryFlow.value = value
+    }
+
+    fun setCategory(category: ToolCategory?) {
+        categoryFlow.value = category
+    }
+
+    fun setSort(sort: ToolSortOption) {
+        sortFlow.value = sort
+    }
+
+    fun toggleFavoritesOnly() {
+        favoritesOnlyFlow.value = !favoritesOnlyFlow.value
+    }
+
     fun toggleFavorite(toolId: String) {
         viewModelScope.launch { workspaceRepository.toggleFavorite(toolId) }
     }
@@ -208,7 +220,6 @@ fun ExploreScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.backgroundPrimary)
             .windowInsetsPadding(
                 WindowInsets.ime.union(
                     WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
@@ -219,7 +230,7 @@ fun ExploreScreen(
         val columns = when {
             maxWidth >= 840.dp -> 3
             maxWidth >= 600.dp -> 2
-            else -> 1
+            else -> 2
         }
         val horizontalPadding = if (isWide) spacing.xxl else spacing.lg
 
@@ -235,16 +246,26 @@ fun ExploreScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Explore (${state.tools.size}/${state.totalCount})",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.textPrimary,
-                        modifier = Modifier.semantics {
-                            heading()
-                            contentDescription = "Explore, showing ${state.tools.size} of ${state.totalCount} tools"
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "EXPLORE (${state.tools.size}/${state.totalCount})",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = colors.textPrimary,
+                            modifier = Modifier.semantics {
+                                heading()
+                                contentDescription = "Explore, showing ${state.tools.size} of ${state.totalCount} tools"
+                            }
+                        )
+                        Text(
+                            text = "${state.tools.size} tools in the hive",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    BeeMascot(
+                        state = if (state.isLoading) BeeState.LOADING else BeeState.FLYING,
+                        modifier = Modifier.size(56.dp)
                     )
-                    LocalStatusBadge(requiresNetwork = false)
                 }
 
                 ZeltonSearchBar(
@@ -359,21 +380,18 @@ fun ExploreScreen(
                         verticalArrangement = Arrangement.spacedBy(spacing.sm),
                         horizontalArrangement = Arrangement.spacedBy(spacing.md)
                     ) {
-                        items(state.tools, key = { it.id }) { tool ->
-                            val isFav = tool.id in state.favoriteIds
-                            ExploreToolGridCard(
+                        items(
+                            items = state.tools,
+                            key = { it.id }
+                        ) { tool ->
+                            ExploreFavoriteToolCard(
                                 tool = tool,
-                                isFavorite = isFav,
+                                isFavorite = tool.id in state.favoriteIds,
                                 onClick = { onOpenTool(tool.id) },
                                 onFavoriteToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleFavorite(tool.id)
-                                },
-                                modifier = Modifier
-                                    .animateItem()
-                                    .then(
-                                        if (columns > 1) Modifier.heightIn(min = 168.dp) else Modifier
-                                    )
+                                }
                             )
                         }
                     }
@@ -384,12 +402,11 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun ExploreToolGridCard(
+private fun ExploreFavoriteToolCard(
     tool: ToolDefinition,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    onFavoriteToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    onFavoriteToggle: () -> Unit
 ) {
     var pulseCount by remember { mutableIntStateOf(0) }
     val scale by animateFloatAsState(
@@ -412,7 +429,7 @@ private fun ExploreToolGridCard(
         categoryLabel = tool.category.displayName,
         categoryId = tool.category.id,
         onClick = onClick,
-        modifier = modifier.graphicsLayer {
+        modifier = Modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
         },

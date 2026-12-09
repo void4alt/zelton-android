@@ -65,6 +65,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.zelton.core.io.SafFileHelper
+import com.zelton.designsystem.components.BeeMascot
+import com.zelton.designsystem.components.BeeState
 import com.zelton.designsystem.components.ZeltonCard
 import com.zelton.designsystem.components.ZeltonCategoryIcon
 import com.zelton.designsystem.components.ZeltonConfirmDialog
@@ -219,7 +221,7 @@ fun LibraryScreen(
 
     Scaffold(
         snackbarHost = { ZeltonSnackbarHost(hostState = snackbarHostState) },
-        containerColor = colors.backgroundPrimary
+        containerColor = androidx.compose.ui.graphics.Color.Transparent
     ) { scaffoldPadding ->
         Column(
             modifier = Modifier
@@ -233,11 +235,28 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Library",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.textPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    BeeMascot(
+                        state = BeeState.IDLE,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Spacer(Modifier.width(ZeltonSpacing.sm))
+                    Column {
+                        Text(
+                            text = "LIBRARY",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Favorites, recents and history",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
                 if (state.history.isNotEmpty() || state.recentTools.isNotEmpty() || state.recentFiles.isNotEmpty()) {
                     ZeltonTextButton(
                         text = "Clear history",
@@ -250,14 +269,14 @@ fun LibraryScreen(
 
             ScrollableTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = colors.backgroundSecondary,
+                containerColor = colors.backgroundSecondary.copy(alpha = 0.92f),
                 contentColor = colors.primaryAccent,
                 edgePadding = ZeltonSpacing.lg,
                 indicator = { tabPositions ->
                     if (selectedTab in tabPositions.indices) {
                         TabRowDefaults.SecondaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                            color = colors.primaryAccent
+                            color = colors.honeyBrand
                         )
                     }
                 },

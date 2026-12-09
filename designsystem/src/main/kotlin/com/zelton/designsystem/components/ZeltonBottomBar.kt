@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zelton.designsystem.color.Caramel
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.HoneyYellow
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
@@ -41,26 +44,35 @@ data class ZeltonNavDestination(
 )
 
 /**
- * Obsidian / Light bottom navigation bar with hairline top divider and Honey-Gold active state.
+ * Pixel Honey Studio bottom navigation bar with optional garden footer and honey pill indicator.
  */
 @Composable
 fun ZeltonBottomBar(
     destinations: List<ZeltonNavDestination>,
     selectedId: String,
     onSelect: (ZeltonNavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showGardenFooter: Boolean = true
 ) {
     val colors = ZeltonTheme.colors
     val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.onPrimaryAccent,
-        selectedTextColor = colors.primaryAccent,
-        indicatorColor = colors.primaryAccent,
+        selectedIconColor = if (colors.isDark) HoneyYellow else DeepEspresso,
+        selectedTextColor = if (colors.isDark) HoneyYellow else Caramel,
+        indicatorColor = HoneyYellow.copy(alpha = if (colors.isDark) 0.22f else 0.36f),
         unselectedIconColor = colors.textMuted,
         unselectedTextColor = colors.textMuted
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = ZeltonSpacing.borderWidth, color = colors.borderSubtle)
+        if (showGardenFooter) {
+            GardenFooter(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+            )
+        } else {
+            HorizontalDivider(thickness = ZeltonSpacing.borderWidth, color = colors.borderSubtle)
+        }
         NavigationBar(
             containerColor = colors.backgroundSecondary,
             contentColor = colors.textPrimary,
@@ -80,7 +92,7 @@ fun ZeltonBottomBar(
                     label = {
                         Text(
                             text = dest.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -103,15 +115,15 @@ fun ZeltonNavigationRail(
     modifier: Modifier = Modifier,
     header: @Composable (() -> Unit)? = {
         Spacer(Modifier.height(ZeltonSpacing.md))
-        ZeltonBeeLogoMark(size = 32.dp, contentDescription = "Zelton")
+        ZeltonBeeLogoMark(size = 38.dp, contentDescription = "Zelton")
         Spacer(Modifier.height(ZeltonSpacing.sm))
     }
 ) {
     val colors = ZeltonTheme.colors
     val itemColors = NavigationRailItemDefaults.colors(
-        selectedIconColor = colors.onPrimaryAccent,
-        selectedTextColor = colors.primaryAccent,
-        indicatorColor = colors.primaryAccent,
+        selectedIconColor = if (colors.isDark) HoneyYellow else DeepEspresso,
+        selectedTextColor = if (colors.isDark) HoneyYellow else Caramel,
+        indicatorColor = HoneyYellow.copy(alpha = if (colors.isDark) 0.22f else 0.36f),
         unselectedIconColor = colors.textMuted,
         unselectedTextColor = colors.textMuted
     )
@@ -136,7 +148,7 @@ fun ZeltonNavigationRail(
                 label = {
                     Text(
                         text = dest.label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -166,7 +178,7 @@ fun ZeltonTopBar(
                 Column {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

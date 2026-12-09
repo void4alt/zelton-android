@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,7 +22,7 @@ import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
 /**
- * Inline loading banner preserving backwards-compatible signature for tool execution feedback.
+ * Inline pixel bee loading banner preserving backwards-compatible signature for tool execution feedback.
  */
 @Composable
 fun ZeltonLoadingIndicator(
@@ -39,41 +38,37 @@ fun ZeltonLoadingIndicator(
         contentColor = colors.textPrimary,
         border = BorderStroke(ZeltonSpacing.borderWidth, colors.border)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = ZeltonSpacing.lg, vertical = ZeltonSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (progress != null && progress > 0f) {
-                CircularProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.size(ZeltonSpacing.iconMd),
-                    strokeWidth = 2.5.dp,
-                    color = colors.primaryAccent,
-                    trackColor = colors.border
+        Column(modifier = Modifier.padding(horizontal = ZeltonSpacing.lg, vertical = ZeltonSpacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BeeMascot(
+                    state = BeeState.LOADING,
+                    modifier = Modifier.size(38.dp)
                 )
-            } else {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ZeltonSpacing.iconMd),
-                    strokeWidth = 2.5.dp,
-                    color = colors.primaryAccent,
-                    trackColor = colors.border
+                Spacer(modifier = Modifier.width(ZeltonSpacing.md))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.width(ZeltonSpacing.md))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            if (progress != null && progress > 0f) {
+                Spacer(modifier = Modifier.height(ZeltonSpacing.sm))
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.honeyBrand,
+                    trackColor = colors.borderSubtle
+                )
+            }
         }
     }
 }
 
 /**
- * Full loading state card with optional progress bar for long-running local media jobs.
+ * Full loading state card with animated pixel bee orbiting honeycomb and optional progress bar.
  */
 @Composable
 fun ZeltonLoadingState(
@@ -89,11 +84,9 @@ fun ZeltonLoadingState(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ZeltonSpacing.iconMd),
-                    strokeWidth = 2.5.dp,
-                    color = colors.primaryAccent,
-                    trackColor = colors.border
+                BeeMascot(
+                    state = BeeState.LOADING,
+                    modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.width(ZeltonSpacing.md))
                 Text(
@@ -115,7 +108,7 @@ fun ZeltonLoadingState(
                 LinearProgressIndicator(
                     progress = { progress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
-                    color = colors.primaryAccent,
+                    color = colors.honeyBrand,
                     trackColor = colors.border
                 )
             }

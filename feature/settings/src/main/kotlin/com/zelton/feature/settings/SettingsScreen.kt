@@ -1,5 +1,7 @@
 package com.zelton.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +14,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -38,6 +46,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,6 +58,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.zelton.core.io.SafFileHelper
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.HoneyBrush
 import com.zelton.designsystem.components.LocalStatusBadge
 import com.zelton.designsystem.components.ZeltonBeeLogoMark
 import com.zelton.designsystem.components.ZeltonCard
@@ -156,9 +169,9 @@ fun SettingsScreen(
     }
 
     val switchColors = SwitchDefaults.colors(
-        checkedThumbColor = colors.onPrimaryAccent,
-        checkedTrackColor = colors.primaryAccent,
-        checkedBorderColor = colors.primaryAccent,
+        checkedThumbColor = colors.onHoneyBrand,
+        checkedTrackColor = colors.honeyBrand,
+        checkedBorderColor = colors.honeyBrand,
         uncheckedThumbColor = colors.textMuted,
         uncheckedTrackColor = colors.surfaceElevated,
         uncheckedBorderColor = colors.border
@@ -166,7 +179,7 @@ fun SettingsScreen(
 
     Scaffold(
         snackbarHost = { ZeltonSnackbarHost(hostState = snackbarHostState) },
-        containerColor = colors.backgroundPrimary
+        containerColor = Color.Transparent
     ) { scaffoldPadding ->
         Box(
             modifier = Modifier
@@ -182,25 +195,26 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)
             ) {
                 item {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.textPrimary
-                    )
+                    Column {
+                        Text(
+                            text = "SETTINGS",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Appearance, offline controls and storage",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
 
                 item {
                     ZeltonCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Appearance",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
-                        Spacer(Modifier.height(ZeltonSpacing.xs))
-                        Text(
-                            text = "Choose Dark Obsidian, Light Ivory, or follow your system theme.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
+                        SettingsSectionHeader(
+                            icon = Icons.Rounded.Palette,
+                            title = "Appearance",
+                            subtitle = "Dark espresso, warm cream light, or system theme"
                         )
                         Spacer(Modifier.height(ZeltonSpacing.md))
                         FlowRow(
@@ -231,11 +245,13 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Offline & Privacy",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
+                            SettingsSectionHeader(
+                                icon = Icons.Rounded.Lock,
+                                title = "Offline & Privacy",
+                                subtitle = "Local-first execution controls",
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(Modifier.width(ZeltonSpacing.sm))
                             LocalStatusBadge(requiresNetwork = false)
                         }
                         Spacer(Modifier.height(ZeltonSpacing.md))
@@ -310,7 +326,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(ZeltonSpacing.md))
                         Text(
                             text = "Zelton processes files on-device via Android Storage Access Framework, Media3, PdfBox-Android, and Kotlin. No analytics, accounts, or hidden uploads.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
                     }
@@ -318,16 +334,10 @@ fun SettingsScreen(
 
                 item {
                     ZeltonCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Storage management",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
-                        Spacer(Modifier.height(ZeltonSpacing.xs))
-                        Text(
-                            text = "Temporary cache & exports: ${SafFileHelper.formatBytes(cacheBytes)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
+                        SettingsSectionHeader(
+                            icon = Icons.Rounded.Storage,
+                            title = "Storage management",
+                            subtitle = "Temporary cache & exports: ${SafFileHelper.formatBytes(cacheBytes)}"
                         )
                         Spacer(Modifier.height(ZeltonSpacing.md))
                         FlowRow(
@@ -360,7 +370,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ZeltonBeeLogoMark(
-                                size = 40.dp,
+                                size = 46.dp,
                                 contentDescription = "Zelton"
                             )
                             Spacer(Modifier.width(ZeltonSpacing.md))
@@ -369,6 +379,11 @@ fun SettingsScreen(
                                     text = "About Zelton",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Pixel Honey Studio",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondaryAccent
                                 )
                                 Spacer(Modifier.height(ZeltonSpacing.xs))
                                 Text(
@@ -424,8 +439,52 @@ fun SettingsScreen(
                     "• PdfBox-Android (Apache 2.0)\n" +
                     "• ZXing Core (Apache 2.0)\n" +
                     "• Coil (Apache 2.0)\n" +
-                    "• OkHttp (Apache 2.0)",
+                    "• OkHttp (Apache 2.0)\n" +
+                    "• Press Start 2P & Silkscreen pixel fonts (OFL-1.1)",
                 style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = ZeltonTheme.colors
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(HoneyBrush)
+                .border(1.dp, DeepEspresso.copy(alpha = 0.24f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = DeepEspresso,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
         }

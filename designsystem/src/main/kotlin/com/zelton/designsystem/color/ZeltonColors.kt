@@ -4,75 +4,110 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
 /**
- * Raw and semantic color tokens for the Zelton Bee Obsidian + Honey-Gold design system.
+ * Pixel Honey Studio core colour tokens & gradients.
+ */
+val HoneyYellow = Color(0xFFFFC83D)
+val GoldenAmber = Color(0xFFF5A623)
+val WarmGold = Color(0xFFE9A92F)
+val Caramel = Color(0xFFB87532)
+val ToastedBrown = Color(0xFF81502F)
+val DarkChocolate = Color(0xFF382318)
+val DeepEspresso = Color(0xFF24170F)
+val Cream = Color(0xFFFFF5DF)
+val SoftVanilla = Color(0xFFF9E9C7)
+val MutedBeige = Color(0xFFDCC69F)
+val HoneyForestGreen = Color(0xFF5E8C4A)
+
+val HoneyBrush: Brush = Brush.linearGradient(
+    listOf(Color(0xFFFFE18A), Color(0xFFFFC13D), Color(0xFFE99B24))
+)
+val HoneyBrushVertical: Brush = Brush.verticalGradient(
+    listOf(Color(0xFFFFE18A), Color(0xFFFFC13D), Color(0xFFE99B24))
+)
+val CaramelBrush: Brush = Brush.linearGradient(
+    listOf(Color(0xFFF5C477), Color(0xFFC98946), Color(0xFF81502F))
+)
+val ChocolateBrush: Brush = Brush.verticalGradient(
+    listOf(Color(0xFF493020), Color(0xFF24170F))
+)
+val HeroBrush: Brush = Brush.linearGradient(
+    listOf(Color(0xFFFFF0B8), Color(0xFFFFCB4D), Color(0xFFF0A227))
+)
+val ZeltonBrushSoft: Brush = Brush.linearGradient(
+    listOf(Caramel.copy(alpha = 0.28f), GoldenAmber.copy(alpha = 0.20f))
+)
+
+/**
+ * Raw and semantic palette tokens mapped to Pixel Honey Studio (Espresso Dark + Cream Light).
  */
 object ZeltonPalette {
-    // Dark-first Obsidian surfaces
-    val ObsidianBackground = Color(0xFF09090D)
-    val ObsidianSecondary = Color(0xFF101116)
-    val ObsidianCard = Color(0xFF151720)
-    val ObsidianElevated = Color(0xFF1B1E29)
-    val ObsidianHighest = Color(0xFF222634)
-    val ObsidianBorder = Color(0xFF292C39)
-    val ObsidianBorderSubtle = Color(0xFF1E212C)
+    // Dark theme Espresso surfaces
+    val ObsidianBackground = Color(0xFF1C110B)
+    val ObsidianSecondary = Color(0xFF21130C)
+    val ObsidianCard = Color(0xFF251710)
+    val ObsidianElevated = Color(0xFF352114)
+    val ObsidianHighest = Color(0xFF40291A)
+    val ObsidianBorder = Color(0xFF8A6642)
+    val ObsidianBorderSubtle = Color(0xFF4E3423)
 
-    // Honey-Gold & Warm Amber accents
-    val HoneyGold = Color(0xFFF5B82E)
-    val HoneyGoldSoft = Color(0xFF33260B)
-    val HoneyGoldOnContainer = Color(0xFFFFE094)
-    val WarmAmber = Color(0xFFFFCA3A)
-    val WarmAmberSoft = Color(0xFF362A08)
-    val WarmAmberOnContainer = Color(0xFFFFE79E)
-    val OnHoneyGold = Color(0xFF141108)
+    // Honey-Gold & Caramel accents
+    val HoneyGold = HoneyYellow
+    val HoneyGoldSoft = Color(0xFF5A3A1E)
+    val HoneyGoldOnContainer = Color(0xFFFFE1A6)
+    val WarmAmber = WarmGold
+    val WarmAmberSoft = Color(0xFF4A3220)
+    val WarmAmberOnContainer = Color(0xFFF6DFB4)
+    val OnHoneyGold = DeepEspresso
 
     // Dark theme typography
-    val DarkTextPrimary = Color(0xFFF5F5FA)
-    val DarkTextSecondary = Color(0xFFA1A3B4)
-    val DarkTextMuted = Color(0xFF717486)
+    val DarkTextPrimary = Color(0xFFF7E8CB)
+    val DarkTextSecondary = Color(0xFFD6BA8E)
+    val DarkTextMuted = Color(0xFFA98C64)
 
     // Dark theme semantic status
-    val DarkSuccess = Color(0xFF42C99A)
-    val DarkSuccessContainer = Color(0xFF103025)
-    val DarkWarning = Color(0xFFF0B75A)
-    val DarkWarningContainer = Color(0xFF342710)
-    val DarkError = Color(0xFFF16C79)
-    val DarkErrorContainer = Color(0xFF3A151B)
-    val DarkOnError = Color(0xFF1A080B)
+    val DarkSuccess = Color(0xFF7EC876)
+    val DarkSuccessContainer = Color(0xFF23381E)
+    val DarkWarning = GoldenAmber
+    val DarkWarningContainer = Color(0xFF4A3214)
+    val DarkError = Color(0xFFFFB4AB)
+    val DarkErrorContainer = Color(0xFF93000A)
+    val DarkOnError = Color(0xFF690005)
 
-    // Light theme surfaces (warm alabaster & crisp white)
-    val LightBackground = Color(0xFFF8F7F4)
-    val LightSecondaryBackground = Color(0xFFF1EFEA)
-    val LightCard = Color(0xFFFFFFFF)
-    val LightElevated = Color(0xFFE9E6DF)
-    val LightHighest = Color(0xFFDFDBD2)
-    val LightBorder = Color(0xFFD9D5CC)
-    val LightBorderSubtle = Color(0xFFE6E2D9)
+    // Light theme surfaces (Warm Cream & Soft Vanilla)
+    val LightBackground = Color(0xFFFFF9EC)
+    val LightSecondaryBackground = Color(0xFFFFF6E3)
+    val LightCard = Color(0xFFFFFAF0)
+    val LightElevated = Color(0xFFF9E9C7)
+    val LightHighest = Color(0xFFEFDDBB)
+    val LightBorder = Color(0xFFC9A876)
+    val LightBorderSubtle = Color(0xFFE8D6B4)
 
-    // Light theme WCAG-AA accessible honey accents
-    val LightHoneyGold = Color(0xFF9A6300)
-    val LightHoneyContainer = Color(0xFFFDE7AE)
-    val LightOnHoneyContainer = Color(0xFF2B1A00)
-    val LightWarmAmber = Color(0xFF7A4E00)
-    val LightAmberContainer = Color(0xFFFFF0C2)
-    val LightOnAmberContainer = Color(0xFF261700)
+    // Light theme WCAG-AA accessible honey & caramel accents
+    val LightHoneyGold = ToastedBrown
+    val LightHoneyContainer = Color(0xFFFFE6AE)
+    val LightOnHoneyContainer = DarkChocolate
+    val LightWarmAmber = Caramel
+    val LightAmberContainer = Color(0xFFFFEFC9)
+    val LightOnAmberContainer = DarkChocolate
 
     // Light theme typography
-    val LightTextPrimary = Color(0xFF14151B)
-    val LightTextSecondary = Color(0xFF4A4D5E)
-    val LightTextMuted = Color(0xFF66697B)
+    val LightTextPrimary = Color(0xFF2B1B10)
+    val LightTextSecondary = Color(0xFF6F543A)
+    val LightTextMuted = Color(0xFF8A6D4E)
 
-    // Light theme semantic status (WCAG AA >= 4.5:1 on light surfaces)
-    val LightSuccess = Color(0xFF0E7C5B)
-    val LightSuccessContainer = Color(0xFFDDF5EC)
-    val LightWarning = Color(0xFF9A5B00)
-    val LightWarningContainer = Color(0xFFFFF1D6)
-    val LightError = Color(0xFFC42B3E)
-    val LightErrorContainer = Color(0xFFFFE4E7)
-    val LightOnErrorContainer = Color(0xFF400610)
+    // Light theme semantic status
+    val LightSuccess = Color(0xFF3E6E2B)
+    val LightSuccessContainer = Color(0xFFE2F1DB)
+    val LightWarning = ToastedBrown
+    val LightWarningContainer = Color(0xFFFFE8BE)
+    val LightError = Color(0xFFB3261E)
+    val LightErrorContainer = Color(0xFFF9DEDC)
+    val LightOnErrorContainer = Color(0xFF410E0B)
 }
 
 /**
@@ -107,7 +142,7 @@ data class ZeltonExtendedColors(
 ) {
     /**
      * Resolves an accessible foreground ink color for any surface container color,
-     * ensuring dark ink on light surfaces and light ink on dark surfaces.
+     * ensuring dark espresso ink on light/honey surfaces and cream ink on dark surfaces.
      */
     fun contentColorFor(backgroundColor: Color): Color {
         if (backgroundColor == Color.Unspecified) return textPrimary
@@ -128,19 +163,19 @@ val DarkZeltonColorScheme: ColorScheme = darkColorScheme(
     onSecondary = ZeltonPalette.OnHoneyGold,
     secondaryContainer = ZeltonPalette.WarmAmberSoft,
     onSecondaryContainer = ZeltonPalette.WarmAmberOnContainer,
-    tertiary = ZeltonPalette.DarkSuccess,
-    onTertiary = ZeltonPalette.OnHoneyGold,
-    tertiaryContainer = ZeltonPalette.DarkSuccessContainer,
-    onTertiaryContainer = ZeltonPalette.DarkSuccess,
+    tertiary = MutedBeige,
+    onTertiary = DeepEspresso,
+    tertiaryContainer = Color(0xFF3C2A1A),
+    onTertiaryContainer = Color(0xFFF2E3C8),
     background = ZeltonPalette.ObsidianBackground,
     onBackground = ZeltonPalette.DarkTextPrimary,
     surface = ZeltonPalette.ObsidianCard,
     onSurface = ZeltonPalette.DarkTextPrimary,
-    surfaceVariant = ZeltonPalette.ObsidianElevated,
+    surfaceVariant = Color(0xFF3A2517),
     onSurfaceVariant = ZeltonPalette.DarkTextSecondary,
-    surfaceContainerLowest = ZeltonPalette.ObsidianBackground,
+    surfaceContainerLowest = Color(0xFF160D08),
     surfaceContainerLow = ZeltonPalette.ObsidianSecondary,
-    surfaceContainer = ZeltonPalette.ObsidianCard,
+    surfaceContainer = Color(0xFF2B1B12),
     surfaceContainerHigh = ZeltonPalette.ObsidianElevated,
     surfaceContainerHighest = ZeltonPalette.ObsidianHighest,
     outline = ZeltonPalette.ObsidianBorder,
@@ -148,47 +183,53 @@ val DarkZeltonColorScheme: ColorScheme = darkColorScheme(
     error = ZeltonPalette.DarkError,
     onError = ZeltonPalette.DarkOnError,
     errorContainer = ZeltonPalette.DarkErrorContainer,
-    onErrorContainer = ZeltonPalette.DarkError
+    onErrorContainer = ZeltonPalette.DarkError,
+    inverseSurface = Cream,
+    inverseOnSurface = DarkChocolate,
+    inversePrimary = ToastedBrown
 )
 
 val LightZeltonColorScheme: ColorScheme = lightColorScheme(
     primary = ZeltonPalette.LightHoneyGold,
-    onPrimary = Color.White,
+    onPrimary = Cream,
     primaryContainer = ZeltonPalette.LightHoneyContainer,
     onPrimaryContainer = ZeltonPalette.LightOnHoneyContainer,
     secondary = ZeltonPalette.LightWarmAmber,
-    onSecondary = Color.White,
-    secondaryContainer = ZeltonPalette.LightAmberContainer,
-    onSecondaryContainer = ZeltonPalette.LightOnAmberContainer,
-    tertiary = ZeltonPalette.LightSuccess,
-    onTertiary = Color.White,
-    tertiaryContainer = ZeltonPalette.LightSuccessContainer,
-    onTertiaryContainer = ZeltonPalette.LightSuccess,
+    onSecondary = Cream,
+    secondaryContainer = SoftVanilla,
+    onSecondaryContainer = DarkChocolate,
+    tertiary = WarmGold,
+    onTertiary = DeepEspresso,
+    tertiaryContainer = ZeltonPalette.LightAmberContainer,
+    onTertiaryContainer = ZeltonPalette.LightOnAmberContainer,
     background = ZeltonPalette.LightBackground,
     onBackground = ZeltonPalette.LightTextPrimary,
-    surface = ZeltonPalette.LightCard,
+    surface = Color(0xFFFFFDF7),
     onSurface = ZeltonPalette.LightTextPrimary,
-    surfaceVariant = ZeltonPalette.LightElevated,
+    surfaceVariant = Color(0xFFF5E6C9),
     onSurfaceVariant = ZeltonPalette.LightTextSecondary,
-    surfaceContainerLowest = ZeltonPalette.LightCard,
-    surfaceContainerLow = ZeltonPalette.LightBackground,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = ZeltonPalette.LightCard,
     surfaceContainer = ZeltonPalette.LightSecondaryBackground,
     surfaceContainerHigh = ZeltonPalette.LightElevated,
     surfaceContainerHighest = ZeltonPalette.LightHighest,
     outline = ZeltonPalette.LightBorder,
     outlineVariant = ZeltonPalette.LightBorderSubtle,
     error = ZeltonPalette.LightError,
-    onError = Color.White,
+    onError = Cream,
     errorContainer = ZeltonPalette.LightErrorContainer,
-    onErrorContainer = ZeltonPalette.LightOnErrorContainer
+    onErrorContainer = ZeltonPalette.LightOnErrorContainer,
+    inverseSurface = DarkChocolate,
+    inverseOnSurface = Cream,
+    inversePrimary = HoneyYellow
 )
 
 val DarkZeltonExtendedColors = ZeltonExtendedColors(
     isDark = true,
     border = ZeltonPalette.ObsidianBorder,
     borderSubtle = ZeltonPalette.ObsidianBorderSubtle,
-    accentGradientStart = ZeltonPalette.HoneyGold,
-    accentGradientEnd = ZeltonPalette.WarmAmber,
+    accentGradientStart = Color(0xFFFFE18A),
+    accentGradientEnd = Color(0xFFE99B24),
     success = ZeltonPalette.DarkSuccess,
     successContainer = ZeltonPalette.DarkSuccessContainer,
     warning = ZeltonPalette.DarkWarning,
@@ -200,11 +241,11 @@ val DarkZeltonExtendedColors = ZeltonExtendedColors(
     backgroundSecondary = ZeltonPalette.ObsidianSecondary,
     surfaceCard = ZeltonPalette.ObsidianCard,
     surfaceElevated = ZeltonPalette.ObsidianElevated,
-    primaryAccent = ZeltonPalette.HoneyGold,
-    onPrimaryAccent = ZeltonPalette.OnHoneyGold,
-    secondaryAccent = ZeltonPalette.WarmAmber,
-    honeyBrand = ZeltonPalette.HoneyGold,
-    onHoneyBrand = ZeltonPalette.OnHoneyGold,
+    primaryAccent = HoneyYellow,
+    onPrimaryAccent = DeepEspresso,
+    secondaryAccent = GoldenAmber,
+    honeyBrand = HoneyYellow,
+    onHoneyBrand = DeepEspresso,
     textPrimary = ZeltonPalette.DarkTextPrimary,
     textSecondary = ZeltonPalette.DarkTextSecondary,
     textMuted = ZeltonPalette.DarkTextMuted
@@ -214,8 +255,8 @@ val LightZeltonExtendedColors = ZeltonExtendedColors(
     isDark = false,
     border = ZeltonPalette.LightBorder,
     borderSubtle = ZeltonPalette.LightBorderSubtle,
-    accentGradientStart = Color(0xFFD99400),
-    accentGradientEnd = ZeltonPalette.LightHoneyGold,
+    accentGradientStart = Color(0xFFFFE18A),
+    accentGradientEnd = Color(0xFFE99B24),
     success = ZeltonPalette.LightSuccess,
     successContainer = ZeltonPalette.LightSuccessContainer,
     warning = ZeltonPalette.LightWarning,
@@ -227,11 +268,11 @@ val LightZeltonExtendedColors = ZeltonExtendedColors(
     backgroundSecondary = ZeltonPalette.LightSecondaryBackground,
     surfaceCard = ZeltonPalette.LightCard,
     surfaceElevated = ZeltonPalette.LightElevated,
-    primaryAccent = ZeltonPalette.LightHoneyGold,
-    onPrimaryAccent = Color.White,
-    secondaryAccent = ZeltonPalette.LightWarmAmber,
-    honeyBrand = ZeltonPalette.HoneyGold,
-    onHoneyBrand = ZeltonPalette.OnHoneyGold,
+    primaryAccent = ToastedBrown,
+    onPrimaryAccent = Cream,
+    secondaryAccent = Caramel,
+    honeyBrand = HoneyYellow,
+    onHoneyBrand = DeepEspresso,
     textPrimary = ZeltonPalette.LightTextPrimary,
     textSecondary = ZeltonPalette.LightTextSecondary,
     textMuted = ZeltonPalette.LightTextMuted

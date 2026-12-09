@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ButtonDefaults
@@ -61,9 +60,9 @@ fun LocalStatusBadge(
         Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = fg,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -104,7 +103,7 @@ fun OfflineModeBanner(modifier: Modifier = Modifier) {
 }
 
 /**
- * Error diagnostic banner supporting optional line/column jump action.
+ * Error diagnostic banner featuring confused pixel bee mascot and optional line/column jump action.
  */
 @Composable
 fun ZeltonErrorBanner(
@@ -126,11 +125,9 @@ fun ZeltonErrorBanner(
             modifier = Modifier.padding(ZeltonSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ErrorOutline,
-                contentDescription = "Error",
-                tint = colors.error,
-                modifier = Modifier.size(ZeltonSpacing.iconMd)
+            BeeMascot(
+                state = BeeState.ERROR,
+                modifier = Modifier.size(34.dp)
             )
             Spacer(modifier = Modifier.width(ZeltonSpacing.sm + 2.dp))
             Column(modifier = Modifier.weight(1f)) {

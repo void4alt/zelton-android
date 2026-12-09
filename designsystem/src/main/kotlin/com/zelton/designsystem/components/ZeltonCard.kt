@@ -9,14 +9,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import com.zelton.designsystem.color.DeepEspresso
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
 /**
- * Primary surface card for Zelton with automatic dark-on-light / light-on-dark content colors
- * and crisp hairline border framing.
+ * Primary Pixel Honey Studio surface card with subtle espresso elevation shadow and crisp warm border.
  */
 @Composable
 fun ZeltonCard(
@@ -25,12 +27,19 @@ fun ZeltonCard(
     elevated: Boolean = false,
     containerColor: Color = if (elevated) ZeltonTheme.colors.surfaceElevated else ZeltonTheme.colors.surfaceCard,
     contentColor: Color = ZeltonTheme.colors.contentColorFor(containerColor),
-    borderColor: Color = ZeltonTheme.colors.border,
+    borderColor: Color = ZeltonTheme.colors.borderSubtle,
     shape: Shape = ZeltonTheme.shapes.card,
     contentPadding: PaddingValues = PaddingValues(ZeltonSpacing.lg),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val border = BorderStroke(ZeltonSpacing.borderWidth, borderColor)
+    val border = BorderStroke(1.2.dp, borderColor)
+    val cardModifier = modifier.shadow(
+        elevation = 2.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = DeepEspresso.copy(alpha = 0.16f),
+        spotColor = DeepEspresso.copy(alpha = 0.16f)
+    )
     val body: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
@@ -38,7 +47,7 @@ fun ZeltonCard(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = cardModifier,
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
@@ -47,7 +56,7 @@ fun ZeltonCard(
         )
     } else {
         Surface(
-            modifier = modifier,
+            modifier = cardModifier,
             shape = shape,
             color = containerColor,
             contentColor = contentColor,

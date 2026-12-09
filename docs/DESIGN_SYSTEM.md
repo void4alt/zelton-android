@@ -1,6 +1,6 @@
-# Zelton Design System (Obsidian + Honey-Gold)
+# Zelton Design System — Pixel Honey Studio
 
-The `:designsystem` module implements the **Zelton Bee Obsidian + Honey-Gold** visual language across Jetpack Compose and Material 3. It is dark-first, WCAG-accessible in both Dark and Light themes, and isolates UI tokens and components from `:domain` and `:feature:*` modules.
+The `:designsystem` module implements the **Zelton — Pixel Honey Studio** visual language across Jetpack Compose and Material 3. It pairs retro pixel typography (`Silkscreen` and `Press Start 2P`), an animated pixel-art bee mascot (`BeeMascot`), and a warm espresso-dark & cream-light honey palette while isolating UI tokens from `:domain` and `:feature:*` modules.
 
 ## 1. Package Layout
 
@@ -12,6 +12,9 @@ designsystem/src/main/kotlin/com/zelton/designsystem/
 ├── shapes/ZeltonShapes.kt
 ├── theme/Theme.kt
 └── components/
+    ├── PixelBeeMascot.kt
+    ├── PixelGarden.kt
+    ├── PixelHoneyComponents.kt
     ├── ZeltonBeeLogo.kt
     ├── ZeltonBottomBar.kt
     ├── ZeltonButton.kt
@@ -33,31 +36,32 @@ designsystem/src/main/kotlin/com/zelton/designsystem/
 
 Access via `MaterialTheme.colorScheme` or `ZeltonTheme.colors` (`LocalZeltonColors.current`).
 
-### Dark Theme (Obsidian + Honey-Gold, Default)
+### Dark Theme (Dark Espresso + Honey Yellow)
 
 | Role | Token (`ZeltonTheme.colors`) | Hex | Material 3 Role |
 |---|---|---|---|
-| Background | `backgroundPrimary` | `#09090D` | `background` / `surfaceContainerLowest` |
-| Secondary Background | `backgroundSecondary` | `#101116` | `surfaceContainerLow` |
-| Card Surface | `surfaceCard` | `#151720` | `surface` / `surfaceContainer` |
-| Elevated Surface | `surfaceElevated` / `cardElevated` | `#1B1E29` | `surfaceVariant` / `surfaceContainerHigh` |
-| Highest Surface | `ZeltonPalette.ObsidianHighest` | `#222634` | `surfaceContainerHighest` |
-| Primary Accent | `primaryAccent` / `honeyBrand` | `#F5B82E` | `primary` |
-| On Primary Accent | `onPrimaryAccent` | `#141108` | `onPrimary` |
-| Secondary Accent | `secondaryAccent` | `#FFCA3A` | `secondary` |
-| Primary Text | `textPrimary` | `#F5F5FA` | `onBackground` / `onSurface` |
-| Secondary Text | `textSecondary` | `#A1A3B4` | `onSurfaceVariant` |
-| Muted Text | `textMuted` | `#717486` | — |
-| Border | `border` | `#292C39` | `outline` |
-| Subtle Border | `borderSubtle` | `#1E212C` | `outlineVariant` |
-| Success | `success` | `#42C99A` | `tertiary` |
-| Warning | `warning` | `#F0B75A` | — |
-| Error | `error` | `#F16C79` | `error` |
+| Background | `backgroundPrimary` | `#1C110B` | `background` |
+| Secondary Background | `backgroundSecondary` | `#21130C` | `surfaceContainerLow` |
+| Card Surface | `surfaceCard` | `#251710` | `surface` |
+| Elevated Surface | `surfaceElevated` / `cardElevated` | `#352114` | `surfaceVariant` / `surfaceContainerHigh` |
+| Highest Surface | `ZeltonPalette.ObsidianHighest` | `#40291A` | `surfaceContainerHighest` |
+| Honey Accent | `honeyBrand` / `primaryAccent` | `#FFC83D` | `primary` |
+| On Honey Ink | `onHoneyBrand` / `onPrimaryAccent` | `#24170F` | `onPrimary` |
+| Secondary Accent | `secondaryAccent` | `#F5A623` | — |
+| Primary Text | `textPrimary` | `#F7E8CB` | `onBackground` / `onSurface` |
+| Secondary Text | `textSecondary` | `#D6BA8E` | `onSurfaceVariant` |
+| Muted Text | `textMuted` | `#A98C64` | — |
+| Border | `border` | `#8A6642` | `outline` |
+| Subtle Border | `borderSubtle` | `#4E3423` | `outlineVariant` |
+| Success | `success` | `#7EC876` | — |
+| Warning | `warning` | `#F5A623` | — |
+| Error | `error` | `#FFB4AB` | `error` |
 
-### Light Theme (WCAG-AA Accessible Ivory + Burnished Amber)
+### Light Theme (Cream `#FFF9EC` + Toasted Brown `#81502F`)
 
 | Role | Token (`ZeltonTheme.colors`) | Hex |
 |---|---|---|
+| Background | `backgroundPrimary` | `#FFF9EC` |
 | Background | `backgroundPrimary` | `#F8F7F4` |
 | Secondary Background | `backgroundSecondary` | `#F1EFEA` |
 | Card Surface | `surfaceCard` | `#FFFFFF` |

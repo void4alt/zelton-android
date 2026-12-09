@@ -2,6 +2,7 @@ package com.zelton.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -13,11 +14,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.zelton.designsystem.dimensions.ZeltonSpacing
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.HoneyYellow
 import com.zelton.designsystem.theme.ZeltonTheme
 
 /**
- * Filter / category selection chip with Honey-Gold selected fill and accessible ink contrast.
+ * Pixel Honey filter / category selection chip with warm honey pill fill and espresso ink contrast.
  */
 @Composable
 fun ZeltonCategoryChip(
@@ -37,12 +39,12 @@ fun ZeltonCategoryChip(
         selected = selected,
         onClick = onClick,
         modifier = modifier,
-        shape = ZeltonTheme.shapes.small,
+        shape = RoundedCornerShape(50),
         label = {
             Text(
                 text = displayText,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -57,16 +59,16 @@ fun ZeltonCategoryChip(
             }
         },
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = colors.surfaceCard,
+            containerColor = colors.surfaceElevated,
             labelColor = colors.textSecondary,
             iconColor = colors.textSecondary,
-            selectedContainerColor = colors.primaryAccent,
-            selectedLabelColor = colors.onPrimaryAccent,
-            selectedLeadingIconColor = colors.onPrimaryAccent
+            selectedContainerColor = HoneyYellow,
+            selectedLabelColor = DeepEspresso,
+            selectedLeadingIconColor = DeepEspresso
         ),
         border = BorderStroke(
-            width = ZeltonSpacing.borderWidth,
-            color = if (selected) colors.primaryAccent else colors.border
+            width = 1.dp,
+            color = if (selected) DeepEspresso.copy(alpha = 0.35f) else colors.borderSubtle
         )
     )
 }

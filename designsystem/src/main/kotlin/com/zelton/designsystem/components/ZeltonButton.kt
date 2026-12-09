@@ -1,12 +1,17 @@
 package com.zelton.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -16,12 +21,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.HoneyBrush
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
@@ -35,7 +46,8 @@ private fun ZeltonButtonLabelContent(
     text: String,
     leadingIcon: ImageVector?,
     isLoading: Boolean,
-    indicatorColor: Color
+    indicatorColor: Color,
+    textColor: Color = Color.Unspecified
 ) {
     if (isLoading) {
         CircularProgressIndicator(
@@ -48,6 +60,7 @@ private fun ZeltonButtonLabelContent(
         Icon(
             imageVector = leadingIcon,
             contentDescription = null,
+            tint = textColor,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(ZeltonSpacing.sm))
@@ -55,14 +68,15 @@ private fun ZeltonButtonLabelContent(
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
+        color = textColor,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
 }
 
 /**
- * High-emphasis Honey-Gold CTA button with guaranteed dark-on-gold / white-on-amber ink contrast.
+ * High-emphasis Honey-Gradient CTA button with DeepEspresso ink contrast.
  */
 @Composable
 fun ZeltonPrimaryButton(
@@ -74,30 +88,42 @@ fun ZeltonPrimaryButton(
     isLoading: Boolean = false
 ) {
     val colors = ZeltonTheme.colors
-    Button(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = ZeltonSpacing.minTouchTarget),
-        enabled = enabled && !isLoading,
-        shape = ZeltonTheme.shapes.input,
-        contentPadding = DefaultButtonPadding,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primaryAccent,
-            contentColor = colors.onPrimaryAccent,
-            disabledContainerColor = colors.primaryAccent.copy(alpha = 0.35f),
-            disabledContentColor = colors.onPrimaryAccent.copy(alpha = 0.6f)
-        )
+    val interactive = enabled && !isLoading
+    val shape = ZeltonTheme.shapes.input
+    val ink = if (interactive) DeepEspresso else colors.textMuted
+    val bgBrush = if (interactive) {
+        HoneyBrush
+    } else {
+        Brush.linearGradient(listOf(colors.surfaceElevated, colors.surfaceElevated))
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = ZeltonSpacing.minTouchTarget)
+            .clip(shape)
+            .background(bgBrush)
+            .border(
+                width = 1.2.dp,
+                color = if (interactive) DeepEspresso.copy(alpha = 0.28f) else colors.borderSubtle,
+                shape = shape
+            )
+            .clickable(enabled = interactive, role = Role.Button, onClick = onClick)
+            .padding(DefaultButtonPadding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         ZeltonButtonLabelContent(
             text = text,
             leadingIcon = leadingIcon,
             isLoading = isLoading,
-            indicatorColor = colors.onPrimaryAccent
+            indicatorColor = ink,
+            textColor = ink
         )
     }
 }
 
 /**
- * Medium-emphasis tonal surface button with Honey-Gold foreground tint.
+ * Medium-emphasis tonal surface button with Honey foreground tint.
  */
 @Composable
 fun ZeltonSecondaryButton(
@@ -123,13 +149,14 @@ fun ZeltonSecondaryButton(
             text = text,
             leadingIcon = leadingIcon,
             isLoading = false,
-            indicatorColor = colors.primaryAccent
+            indicatorColor = colors.primaryAccent,
+            textColor = colors.primaryAccent
         )
     }
 }
 
 /**
- * Outlined secondary action button with hairline border.
+ * Outlined secondary action button with warm espresso border.
  */
 @Composable
 fun ZeltonOutlinedButton(
@@ -153,7 +180,8 @@ fun ZeltonOutlinedButton(
             text = text,
             leadingIcon = leadingIcon,
             isLoading = false,
-            indicatorColor = colors.textPrimary
+            indicatorColor = colors.textPrimary,
+            textColor = colors.textPrimary
         )
     }
 }
@@ -181,7 +209,8 @@ fun ZeltonTextButton(
             text = text,
             leadingIcon = leadingIcon,
             isLoading = false,
-            indicatorColor = contentColor
+            indicatorColor = contentColor,
+            textColor = contentColor
         )
     }
 }

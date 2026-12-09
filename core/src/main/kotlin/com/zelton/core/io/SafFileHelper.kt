@@ -148,20 +148,38 @@ class SafFileHelper @Inject constructor(
     }
 
     fun clearWorkTempFiles() {
-        workspaceTempDir().deleteRecursively()
-        workspaceTempDir().mkdirs()
+        clearDirectoryContents(workspaceTempDir())
     }
 
     fun clearAllCachedFiles() {
-        workspaceTempDir().deleteRecursively()
-        outputExportDir().deleteRecursively()
-        workspaceTempDir().mkdirs()
-        outputExportDir().mkdirs()
+        clearDirectoryContents(workspaceTempDir())
+        clearDirectoryContents(outputExportDir())
+    }
+
+    private fun clearDirectoryContents(dir: File) {
+        if (!dir.exists()) {
+            dir.mkdirs()
+            return
+        }
+        dir.listFiles()?.forEach { child ->
+            runCatching { child.deleteRecursively() }
+        }
     }
 
     private fun dirSize(dir: File): Long {
-        if (!dir.exists()) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        if (!dir.isDirectory) return 0L
+        val entries = dir.listFiles() ?: return 0L
+        var total = 0L
+        for (entry in entries) {
+            total += if (entry.isDirectory) {
+                dirSize(entry)
+            } else if (entry.isFile) {
+                entry.length()
+            } else {
+                0L
+            }
+        }
+        return total
     }
 
     companion object {

@@ -748,12 +748,13 @@ internal fun LazyListScope.jsonEditorToolItems(
                 .widthIn(max = ZeltonSpacing.toolWidthMax)
                 .fillMaxWidth()
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.Center
             ) {
                 Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)
                 ) {
@@ -769,7 +770,10 @@ internal fun LazyListScope.jsonEditorToolItems(
                         color = colors.textPrimary
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     ZeltonTextButton(
                         text = "Paste",
                         onClick = {

@@ -22,11 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zelton.designsystem.color.GoldenAmber
+import com.zelton.designsystem.color.HoneyForestGreen
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
 /**
- * Full-featured tool discovery card for Explore grids and detail lists.
+ * Pixel Honey Studio tool discovery card with glossy honey icon badge, two-line title, and pixel badges.
  */
 @Composable
 fun ZeltonToolCard(
@@ -43,72 +46,60 @@ fun ZeltonToolCard(
     val colors = ZeltonTheme.colors
     ZeltonCard(
         modifier = modifier.fillMaxWidth(),
-        onClick = onClick
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                ZeltonCategoryIcon(
-                    categoryId = categoryId,
-                    showContainer = true,
-                    containerSize = 36.dp,
-                    size = 18.dp
-                )
-                Spacer(modifier = Modifier.width(ZeltonSpacing.md))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = categoryLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primaryAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            ZeltonCategoryIcon(
+                categoryId = categoryId,
+                showContainer = true,
+                containerSize = 42.dp,
+                size = 21.dp
+            )
             if (onFavoriteToggle != null) {
-                IconButton(onClick = onFavoriteToggle) {
+                IconButton(onClick = onFavoriteToggle, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                        tint = if (isFavorite) colors.primaryAccent else colors.textMuted
+                        tint = if (isFavorite) GoldenAmber else colors.textMuted,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(ZeltonSpacing.sm))
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(ZeltonSpacing.md))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            LocalStatusBadge(requiresNetwork = requiresNetwork)
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = colors.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
+            PixelBadge(categoryLabel.uppercase())
+            if (requiresNetwork) {
+                PixelBadge(
+                    text = "NET OPT",
+                    container = HoneyForestGreen.copy(alpha = 0.16f),
+                    contentColor = colors.success
+                )
+            }
         }
     }
 }
@@ -138,7 +129,7 @@ fun ZeltonToolCompactRow(
             ZeltonCategoryIcon(
                 categoryId = categoryId,
                 showContainer = true,
-                containerSize = 34.dp,
+                containerSize = 36.dp,
                 size = 18.dp
             )
             Spacer(modifier = Modifier.width(ZeltonSpacing.md))
@@ -152,7 +143,7 @@ fun ZeltonToolCompactRow(
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -170,7 +161,7 @@ fun ZeltonToolCompactRow(
 }
 
 /**
- * Horizontal carousel pill card for Favorites, Recently used, and Quick actions.
+ * Horizontal carousel pill card for Favorites and Recently used tools.
  */
 @Composable
 fun ZeltonToolPillCard(
@@ -184,42 +175,31 @@ fun ZeltonToolPillCard(
 ) {
     val colors = ZeltonTheme.colors
     ZeltonCard(
-        modifier = modifier.width(184.dp),
-        onClick = onClick
+        modifier = modifier.width(172.dp),
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                ZeltonCategoryIcon(
-                    categoryId = categoryId,
-                    size = 14.dp,
-                    tint = colors.primaryAccent
-                )
-                Spacer(modifier = Modifier.width(ZeltonSpacing.xs))
-                Text(
-                    text = categoryLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.primaryAccent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            ZeltonCategoryIcon(
+                categoryId = categoryId,
+                showContainer = true,
+                containerSize = 34.dp,
+                size = 17.dp
+            )
             if (isFavorite) {
                 Icon(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = "Favorite",
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(14.dp)
+                    tint = GoldenAmber,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(ZeltonSpacing.sm))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
@@ -227,12 +207,12 @@ fun ZeltonToolPillCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(ZeltonSpacing.xs))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
-            maxLines = 2,
+            text = categoryLabel.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.secondaryAccent,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }

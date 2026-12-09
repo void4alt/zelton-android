@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,6 +79,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.zelton.core.io.SafFileHelper
+import com.zelton.designsystem.components.BeeMascot
+import com.zelton.designsystem.components.BeeState
 import com.zelton.designsystem.components.LocalStatusBadge
 import com.zelton.designsystem.components.OfflineModeBanner
 import com.zelton.designsystem.components.ZeltonCard
@@ -296,7 +299,7 @@ fun ToolScreen(
     }
 
     Scaffold(
-        containerColor = colors.backgroundPrimary,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = {
             ZeltonSnackbarHost(
                 hostState = snackbarHostState,
@@ -334,7 +337,6 @@ fun ToolScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.backgroundPrimary)
                 .padding(padding)
                 .imePadding()
                 .navigationBarsPadding()
@@ -549,17 +551,21 @@ private fun LazyListScope.standardToolItems(
                     .widthIn(max = ZeltonSpacing.toolWidthMax)
                     .fillMaxWidth()
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = "Input",
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         ZeltonTextButton(
                             text = "Paste",
                             onClick = {
@@ -902,11 +908,18 @@ private fun LazyListScope.standardToolItems(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Output",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BeeMascot(
+                                state = BeeState.SUCCESS,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(Modifier.width(ZeltonSpacing.xs))
+                            Text(
+                                text = "Output",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                        }
                         Row {
                             IconButton(onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -983,11 +996,18 @@ private fun LazyListScope.standardToolItems(
                         .fillMaxWidth(),
                     elevated = true
                 ) {
-                    Text(
-                        text = res.message.ifBlank { "Output ready" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BeeMascot(
+                            state = BeeState.SUCCESS,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(ZeltonSpacing.xs))
+                        Text(
+                            text = res.message.ifBlank { "Output ready" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
                     if (res.files.size == 1) {
                         val file = res.files.first()
                         Spacer(Modifier.height(ZeltonSpacing.md))

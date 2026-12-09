@@ -1,51 +1,53 @@
 package com.zelton.designsystem.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.TextSnippet
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.automirrored.rounded.TextSnippet
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.HoneyBrush
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 
 /**
- * Resolves a consistent outlined stroke icon for any Zelton tool category id.
+ * Resolves a consistent vector icon for any Zelton tool category id.
  */
 fun zeltonCategoryIconFor(categoryId: String): ImageVector = when (categoryId.lowercase()) {
-    "image" -> Icons.Outlined.Image
-    "pdf" -> Icons.Outlined.PictureAsPdf
-    "developer" -> Icons.Outlined.Code
-    "text" -> Icons.AutoMirrored.Outlined.TextSnippet
-    "data" -> Icons.Outlined.TableChart
-    "audio" -> Icons.Outlined.GraphicEq
-    "video" -> Icons.Outlined.Videocam
-    "utilities" -> Icons.Outlined.Build
-    "files" -> Icons.Outlined.FolderZip
-    else -> Icons.Outlined.Widgets
+    "image" -> Icons.Rounded.Image
+    "pdf" -> Icons.Rounded.PictureAsPdf
+    "developer" -> Icons.Rounded.Code
+    "text" -> Icons.AutoMirrored.Rounded.TextSnippet
+    "data" -> Icons.Rounded.TableChart
+    "audio" -> Icons.Rounded.GraphicEq
+    "video" -> Icons.Rounded.Videocam
+    "utilities" -> Icons.Rounded.Build
+    "files" -> Icons.Rounded.FolderZip
+    else -> Icons.Rounded.Widgets
 }
 
 /**
- * Renders a consistent category stroke icon, optionally framed inside a honey-tinted badge.
+ * Renders a category icon framed inside a glossy HoneyBrush container when showContainer is true.
  */
 @Composable
 fun ZeltonCategoryIcon(
@@ -53,11 +55,9 @@ fun ZeltonCategoryIcon(
     modifier: Modifier = Modifier,
     size: Dp = ZeltonSpacing.iconMd,
     showContainer: Boolean = false,
-    containerSize: Dp = 36.dp,
-    tint: Color = ZeltonTheme.colors.primaryAccent,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = if (ZeltonTheme.colors.isDark) 0.55f else 0.75f
-    ),
+    containerSize: Dp = 38.dp,
+    tint: Color = if (showContainer) DeepEspresso else ZeltonTheme.colors.primaryAccent,
+    containerColor: Color = Color.Unspecified,
     contentDescription: String? = null
 ) {
     val iconVector = zeltonCategoryIconFor(categoryId)
@@ -69,26 +69,30 @@ fun ZeltonCategoryIcon(
             modifier = modifier.size(size)
         )
     } else {
-        Surface(
-            modifier = modifier.size(containerSize),
-            shape = ZeltonTheme.shapes.small,
-            color = containerColor,
-            border = BorderStroke(
-                ZeltonSpacing.borderWidth,
-                ZeltonTheme.colors.primaryAccent.copy(alpha = 0.24f)
-            )
+        val shape = RoundedCornerShape(12.dp)
+        val badgeModifier = if (containerColor != Color.Unspecified) {
+            modifier
+                .size(containerSize)
+                .clip(shape)
+                .background(containerColor)
+                .border(1.2.dp, DeepEspresso.copy(alpha = 0.24f), shape)
+        } else {
+            modifier
+                .size(containerSize)
+                .clip(shape)
+                .background(HoneyBrush)
+                .border(1.2.dp, DeepEspresso.copy(alpha = 0.24f), shape)
+        }
+        Box(
+            modifier = badgeModifier,
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.padding(ZeltonSpacing.xs),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = iconVector,
-                    contentDescription = contentDescription,
-                    tint = tint,
-                    modifier = Modifier.size(size)
-                )
-            }
+            Icon(
+                imageVector = iconVector,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(size)
+            )
         }
     }
 }

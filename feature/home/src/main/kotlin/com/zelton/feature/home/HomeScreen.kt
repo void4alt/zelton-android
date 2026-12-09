@@ -3,11 +3,14 @@ package com.zelton.feature.home
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -21,9 +24,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,11 +35,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,35 +52,53 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zelton.core.io.SafFileHelper
-import com.zelton.designsystem.components.LocalStatusBadge
+import com.zelton.designsystem.color.DeepEspresso
+import com.zelton.designsystem.color.GoldenAmber
+import com.zelton.designsystem.color.HoneyForestGreen
+import com.zelton.designsystem.components.BeeMascot
+import com.zelton.designsystem.components.BeeState
+import com.zelton.designsystem.components.HoneyGradientCard
+import com.zelton.designsystem.components.HoneycombDecoration
 import com.zelton.designsystem.components.OfflineModeBanner
+import com.zelton.designsystem.components.PixelDaisy
+import com.zelton.designsystem.components.PixelFlower
+import com.zelton.designsystem.components.PixelQuickActionTile
+import com.zelton.designsystem.components.PixelSectionHeader
+import com.zelton.designsystem.components.PixelSparkle
+import com.zelton.designsystem.components.PollenField
 import com.zelton.designsystem.components.ZeltonCard
 import com.zelton.designsystem.components.ZeltonCategoryChip
 import com.zelton.designsystem.components.ZeltonCategoryIcon
@@ -84,12 +110,16 @@ import com.zelton.designsystem.components.ZeltonToolCard
 import com.zelton.designsystem.components.ZeltonToolCompactRow
 import com.zelton.designsystem.components.ZeltonToolPillCard
 import com.zelton.designsystem.components.ZeltonWordmark
-import com.zelton.designsystem.components.zeltonCategoryIconFor
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
+import com.zelton.designsystem.typography.PixelNumberStyle
+import com.zelton.designsystem.typography.SilkscreenFamily
 import com.zelton.domain.model.ToolCategory
 import com.zelton.domain.model.ToolDefinition
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +133,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val density = LocalDensity.current.density
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptic = LocalHapticFeedback.current
@@ -111,6 +142,47 @@ fun HomeScreen(
     val shapes = ZeltonTheme.shapes
     val snackbarHostState = remember { SnackbarHostState() }
     val greeting = remember { contextualGreeting() }
+
+    val listState = rememberLazyListState()
+    var beeState by remember { mutableStateOf(BeeState.WELCOME) }
+    var beeGlide by remember { mutableFloatStateOf(0f) }
+    val glide by animateFloatAsState(
+        targetValue = beeGlide,
+        animationSpec = tween(durationMillis = 600, easing = LinearOutSlowInEasing),
+        label = "bee-glide"
+    )
+
+    LaunchedEffect(Unit) {
+        delay(1700)
+        if (beeState == BeeState.WELCOME && !listState.isScrollInProgress) {
+            beeState = BeeState.IDLE
+        }
+    }
+
+    LaunchedEffect(listState) {
+        var lastPosition = 0
+        snapshotFlow {
+            listState.isScrollInProgress to
+                (listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset)
+        }.collectLatest { (scrolling, position) ->
+            if (beeState == BeeState.WELCOME) {
+                lastPosition = position
+                return@collectLatest
+            }
+            if (scrolling) {
+                beeState = BeeState.FLYING
+                val delta = position - lastPosition
+                if (delta != 0) {
+                    beeGlide = (beeGlide + delta * 0.04f).coerceIn(-16f, 16f)
+                }
+            } else {
+                delay(650)
+                beeState = BeeState.IDLE
+                beeGlide = 0f
+            }
+            lastPosition = position
+        }
+    }
 
     LaunchedEffect(incomingFileUri) {
         if (!incomingFileUri.isNullOrBlank()) {
@@ -152,7 +224,7 @@ fun HomeScreen(
                 isError = true
             )
         },
-        containerColor = colors.backgroundPrimary,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.ime.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
         )
@@ -166,7 +238,7 @@ fun HomeScreen(
             val toolColumns = when {
                 maxWidth >= 840.dp -> 3
                 maxWidth >= 600.dp -> 2
-                else -> 1
+                else -> 2
             }
             val categoryColumns = when {
                 maxWidth >= 840.dp -> 3
@@ -176,14 +248,15 @@ fun HomeScreen(
             val horizontalPadding = if (isWide) spacing.xxl else spacing.lg
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,
-                    top = spacing.lg,
+                    top = spacing.md,
                     bottom = spacing.xxl
                 ),
-                verticalArrangement = Arrangement.spacedBy(spacing.lg)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "header") {
                     Row(
@@ -192,27 +265,101 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         ZeltonWordmark(
-                            subtitle = "${state.totalToolCount} native utilities",
-                            markSize = 36.dp
+                            subtitle = "PIXEL HONEY STUDIO",
+                            markSize = 46.dp
                         )
-                        LocalStatusBadge(requiresNetwork = false)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = state.totalToolCount.toString(),
+                                style = PixelNumberStyle,
+                                color = GoldenAmber
+                            )
+                            Text(
+                                text = "${state.totalToolCount} native utilities",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
                     }
                 }
 
                 if (state.searchQuery.isBlank()) {
-                    item(key = "greeting") {
-                        Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                            Text(
-                                text = "$greeting — ready on-device",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = colors.textPrimary,
-                                modifier = Modifier.semantics { heading() }
-                            )
-                            Text(
-                                text = "Fast local tools for images, PDFs, text, data, and media.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary
-                            )
+                    item(key = "hero_banner") {
+                        HoneyGradientCard(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(136.dp)
+                            ) {
+                                HoneycombDecoration(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = DeepEspresso,
+                                    alpha = 0.10f,
+                                    cell = 24.dp
+                                )
+                                PollenField(
+                                    modifier = Modifier.fillMaxSize(),
+                                    count = 18,
+                                    seed = 7,
+                                    tint = DeepEspresso,
+                                    alpha = 0.10f
+                                )
+                                BeeMascot(
+                                    state = beeState,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 10.dp, top = 6.dp)
+                                        .offset {
+                                            IntOffset(
+                                                x = (glide * density).roundToInt(),
+                                                y = (-glide / 3f * density).roundToInt()
+                                            )
+                                        }
+                                        .size(92.dp)
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .padding(start = 16.dp, end = 98.dp)
+                                ) {
+                                    Text(
+                                        text = "$greeting · THE HIVE IS OPEN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepEspresso.copy(alpha = 0.68f),
+                                        letterSpacing = 0.8.sp
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Tools, fresh\nfrom the hive.",
+                                        style = TextStyle(
+                                            fontFamily = SilkscreenFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp,
+                                            lineHeight = 22.sp
+                                        ),
+                                        color = DeepEspresso,
+                                        modifier = Modifier.semantics { heading() }
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Offline-first native utilities gathered in one warm toolbox.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DeepEspresso.copy(alpha = 0.80f),
+                                        maxLines = 2
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 14.dp, bottom = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    PixelDaisy(Modifier.size(16.dp), alpha = 0.85f)
+                                    PixelFlower(Modifier.size(20.dp), alpha = 0.9f)
+                                    PixelSparkle(Modifier.size(10.dp), alpha = 0.7f)
+                                }
+                            }
                         }
                     }
                 }
@@ -229,6 +376,7 @@ fun HomeScreen(
                             query = state.searchQuery,
                             onQueryChange = viewModel::onSearchQueryChange,
                             placeholder = "Search 100+ tools...",
+                            showGoAction = true,
                             onSearch = {
                                 viewModel.onSearchSubmitted()
                                 focusManager.clearFocus()
@@ -309,7 +457,7 @@ fun HomeScreen(
                                 onAction = { viewModel.clearSearch() }
                             )
                         }
-                    } else if (toolColumns == 1) {
+                    } else if (maxWidth < 600.dp) {
                         items(state.searchResults, key = { "search_${it.id}" }) { tool ->
                             ZeltonToolCompactRow(
                                 title = tool.name,
@@ -357,13 +505,14 @@ fun HomeScreen(
                         QuickImportSurface(
                             onImportImage = { filePicker.launch(arrayOf("image/*")) },
                             onImportPdf = { filePicker.launch(arrayOf("application/pdf")) },
-                            onImportFile = { filePicker.launch(arrayOf("*/*")) }
+                            onImportFile = { filePicker.launch(arrayOf("*/*")) },
+                            onExploreAll = onOpenExplore
                         )
                     }
 
                     if (state.favoriteTools.isNotEmpty()) {
                         item(key = "favorites_header") {
-                            SectionHeader(
+                            PixelSectionHeader(
                                 title = "Favorites",
                                 actionLabel = "Explore",
                                 onAction = onOpenExplore
@@ -387,11 +536,7 @@ fun HomeScreen(
 
                     if (state.recentTools.isNotEmpty()) {
                         item(key = "recents_header") {
-                            SectionHeader(
-                                title = "Recently used",
-                                actionLabel = null,
-                                onAction = {}
-                            )
+                            PixelSectionHeader(title = "Recently used")
                         }
                         item(key = "recents_row") {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
@@ -410,59 +555,45 @@ fun HomeScreen(
                     }
 
                     item(key = "popular_header") {
-                        SectionHeader(
+                        PixelSectionHeader(
                             title = "Popular tools",
                             actionLabel = "View all",
                             onAction = onOpenExplore
                         )
                     }
 
-                    if (toolColumns == 1) {
-                        items(state.popularTools, key = { "pop_${it.id}" }) { tool ->
-                            AnimatedFavoriteToolCard(
-                                tool = tool,
-                                isFavorite = tool.id in state.favoriteIds,
-                                onClick = { onOpenTool(tool.id, null) },
-                                onFavoriteToggle = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.toggleFavorite(tool.id)
-                                }
-                            )
-                        }
-                    } else {
-                        items(
-                            items = state.popularTools.chunked(toolColumns),
-                            key = { "pop_row_${it.first().id}" }
-                        ) { rowTools ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(spacing.md)
-                            ) {
-                                rowTools.forEach { tool ->
-                                    AnimatedFavoriteToolCard(
-                                        tool = tool,
-                                        isFavorite = tool.id in state.favoriteIds,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight(),
-                                        onClick = { onOpenTool(tool.id, null) },
-                                        onFavoriteToggle = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.toggleFavorite(tool.id)
-                                        }
-                                    )
-                                }
-                                repeat(toolColumns - rowTools.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                    items(
+                        items = state.popularTools.chunked(toolColumns),
+                        key = { "pop_row_${it.first().id}" }
+                    ) { rowTools ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                        ) {
+                            rowTools.forEach { tool ->
+                                AnimatedFavoriteToolCard(
+                                    tool = tool,
+                                    isFavorite = tool.id in state.favoriteIds,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    onClick = { onOpenTool(tool.id, null) },
+                                    onFavoriteToggle = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.toggleFavorite(tool.id)
+                                    }
+                                )
+                            }
+                            repeat(toolColumns - rowTools.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
 
                     item(key = "categories_header") {
-                        SectionHeader(
+                        PixelSectionHeader(
                             title = "Browse categories",
                             actionLabel = "Explore",
                             onAction = onOpenExplore
@@ -491,6 +622,30 @@ fun HomeScreen(
                             }
                             repeat(categoryColumns - rowCategories.size) {
                                 Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    item(key = "local_guarantee_footer") {
+                        HoneyGradientCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BeeMascot(state = BeeState.SUCCESS, modifier = Modifier.size(60.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "EVERYTHING STAYS LOCAL",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DeepEspresso
+                                    )
+                                    Text(
+                                        text = "Files run on-device. No accounts, no tracking, no uploads.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DeepEspresso.copy(alpha = 0.80f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -553,7 +708,8 @@ fun HomeScreen(
 private fun QuickImportSurface(
     onImportImage: () -> Unit,
     onImportPdf: () -> Unit,
-    onImportFile: () -> Unit
+    onImportFile: () -> Unit,
+    onExploreAll: () -> Unit
 ) {
     val colors = ZeltonTheme.colors
     val spacing = ZeltonTheme.spacing
@@ -565,97 +721,66 @@ private fun QuickImportSurface(
         containerColor = colors.surfaceCard,
         borderColor = colors.border
     ) {
-        Text(
-            text = "Universal File Import",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.textPrimary,
-            modifier = Modifier.semantics { heading() }
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Universal File Import",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() }
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(HoneyForestGreen)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "ON-DEVICE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.success
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(spacing.xs))
         Text(
             text = "Pick an image, PDF, or any file. Zelton routes it straight to the right local tool.",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary
         )
         Spacer(modifier = Modifier.height(spacing.md))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing.sm)
         ) {
-            QuickImportTile(
-                label = "Import Image",
-                icon = zeltonCategoryIconFor("image"),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+            PixelQuickActionTile(
+                label = "Image",
+                icon = Icons.Rounded.Image,
+                modifier = Modifier.weight(1f),
                 onClick = onImportImage
             )
-            QuickImportTile(
-                label = "Import PDF",
-                icon = zeltonCategoryIconFor("pdf"),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+            PixelQuickActionTile(
+                label = "PDF",
+                icon = Icons.Rounded.PictureAsPdf,
+                modifier = Modifier.weight(1f),
                 onClick = onImportPdf
             )
-            QuickImportTile(
-                label = "Import File",
-                icon = Icons.Outlined.FolderOpen,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+            PixelQuickActionTile(
+                label = "Any File",
+                icon = Icons.Rounded.FileUpload,
+                modifier = Modifier.weight(1f),
                 onClick = onImportFile
             )
-        }
-    }
-}
-
-@Composable
-private fun QuickImportTile(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = ZeltonTheme.colors
-    val spacing = ZeltonTheme.spacing
-    val shapes = ZeltonTheme.shapes
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .heightIn(min = spacing.minTouchTarget)
-            .semantics(mergeDescendants = true) {
-                contentDescription = label
-            },
-        shape = shapes.input,
-        color = colors.surfaceElevated,
-        contentColor = colors.textPrimary,
-        border = BorderStroke(ZeltonSpacing.borderWidth, colors.border)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.sm, vertical = spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.primaryAccent,
-                modifier = Modifier.size(ZeltonSpacing.iconMd)
-            )
-            Spacer(modifier = Modifier.height(spacing.xs))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            PixelQuickActionTile(
+                label = "All Tools",
+                icon = Icons.Rounded.GridView,
+                modifier = Modifier.weight(1f),
+                onClick = onExploreAll
             )
         }
     }
@@ -737,7 +862,7 @@ private fun CategoryBrowserCard(
                 text = "$toolCount tools",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.primaryAccent,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
         }
         Spacer(modifier = Modifier.height(spacing.md))
@@ -759,36 +884,12 @@ private fun CategoryBrowserCard(
     }
 }
 
-@Composable
-private fun SectionHeader(
-    title: String,
-    actionLabel: String?,
-    onAction: () -> Unit
-) {
-    val colors = ZeltonTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.textPrimary,
-            modifier = Modifier.semantics { heading() }
-        )
-        if (actionLabel != null) {
-            ZeltonTextButton(text = actionLabel, onClick = onAction)
-        }
-    }
-}
-
 private fun contextualGreeting(): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     return when (hour) {
-        in 5..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        in 17..20 -> "Good evening"
-        else -> "Working late"
+        in 5..11 -> "GOOD MORNING"
+        in 12..16 -> "GOOD AFTERNOON"
+        in 17..20 -> "GOOD EVENING"
+        else -> "UP LATE WITH THE HIVE"
     }
 }
