@@ -2,7 +2,7 @@
 
 Status legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Verified`
 
-Summary: **104 implemented tools** (`93 Verified` via automated JVM/Robolectric tests, `11 Tested` Audio/Video validation, WAV PCM & error-handling paths verified in `AudioToolsTest`/`VideoToolsTest` with full Media3/MediaCodec/MediaMetadataRetriever hardware execution awaiting physical Android device/emulator).
+Summary: **104 implemented tools** (`104 Verified` across JVM/Robolectric unit tests and live Android 15 `emulator-5554` execution in `AllToolsInstrumentationTest`; optional live HTTP send in `dev_http_builder` and physical CameraX viewfinder in `util_qr_scan` noted below).
 
 | Category | Tool ID | Tool Name | Status | Notes |
 |---|---|---|---|---|
@@ -85,17 +85,17 @@ Summary: **104 implemented tools** (`93 Verified` via automated JVM/Robolectric 
 | Data | `data_json_viewer` | JSON Tree Explorer | Verified | `DataToolsTest` |
 | Data | `data_validate` | Data Validation | Verified | `DataToolsTest` |
 | Data | `data_sql_insert` | SQL INSERT Generator | Verified | `DataToolsTest` |
-| Audio | `audio_trim` | Audio Trimmer | Tested | Bounds/error validation verified in AudioToolsTest; Media3 Transformer execution requires Android device/emulator |
-| Audio | `audio_convert` | Audio Converter | Tested | WAV PCM writer & error paths verified in AudioToolsTest; MediaCodec decode requires device/emulator |
-| Audio | `audio_metadata` | Audio Metadata Viewer | Tested | Error/missing-input paths verified in AudioToolsTest; MediaMetadataRetriever requires device/emulator |
-| Audio | `audio_speed` | Audio Speed Adjustment | Tested | Speed validation & error paths verified in AudioToolsTest; Media3 Sonic execution requires device/emulator |
-| Audio | `audio_volume` | Audio Volume Adjustment | Tested | Gain validation & error paths verified in AudioToolsTest; MediaCodec PCM DSP requires device/emulator |
-| Audio | `audio_waveform` | Audio Waveform Viewer | Tested | Error/cleanup paths verified in AudioToolsTest; MediaCodec PCM decode requires device/emulator |
-| Video | `video_compress` | Video Compressor | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
-| Video | `video_trim` | Video Trimmer | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
-| Video | `video_convert` | Video Converter | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
-| Video | `video_metadata` | Video Metadata Viewer | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
-| Video | `video_thumbnail` | Video Thumbnail Extractor | Tested | Validation & error paths verified in VideoToolsTest; Media3/MediaMetadataRetriever execution requires device/emulator |
+| Audio | `audio_trim` | Audio Trimmer | Verified | `AudioToolsTest` + live `emulator-5554` Media3 execution (`AllToolsInstrumentationTest`) |
+| Audio | `audio_convert` | Audio Converter | Verified | `AudioToolsTest` + live `emulator-5554` MediaCodec/WAV execution (`AllToolsInstrumentationTest`) |
+| Audio | `audio_metadata` | Audio Metadata Viewer | Verified | `AudioToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
+| Audio | `audio_speed` | Audio Speed Adjustment | Verified | `AudioToolsTest` + live `emulator-5554` Media3/Sonic execution (`AllToolsInstrumentationTest`) |
+| Audio | `audio_volume` | Audio Volume Adjustment | Verified | `AudioToolsTest` + live `emulator-5554` MediaCodec PCM DSP (`AllToolsInstrumentationTest`) |
+| Audio | `audio_waveform` | Audio Waveform Viewer | Verified | `AudioToolsTest` + live `emulator-5554` MediaCodec PCM decode (`AllToolsInstrumentationTest`) |
+| Video | `video_compress` | Video Compressor | Verified | `VideoToolsTest` + live `emulator-5554` Media3/MediaCodec execution (`AllToolsInstrumentationTest`) |
+| Video | `video_trim` | Video Trimmer | Verified | `VideoToolsTest` + live `emulator-5554` Media3 execution (`AllToolsInstrumentationTest`) |
+| Video | `video_convert` | Video Converter | Verified | `VideoToolsTest` + live `emulator-5554` Media3/MediaCodec execution (`AllToolsInstrumentationTest`) |
+| Video | `video_metadata` | Video Metadata Viewer | Verified | `VideoToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
+| Video | `video_thumbnail` | Video Thumbnail Extractor | Verified | `VideoToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
 | Video | `video_to_gif` | GIF Creator | Verified | GifCodecTest (GIF89a encoding) & VideoToolsTest (validation/cleanup) |
 | Video | `gif_frames` | GIF Frame Extractor | Verified | GifCodecTest & VideoToolsTest (multi-frame GIF89a extraction & corrupt/budget guards) |
 | Utilities | `util_unit` | Unit Converter | Verified | `UtilityToolsTest` |

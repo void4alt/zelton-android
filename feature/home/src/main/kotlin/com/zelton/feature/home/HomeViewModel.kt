@@ -9,6 +9,7 @@ import com.zelton.domain.model.ToolCategory
 import com.zelton.domain.model.ToolDefinition
 import com.zelton.domain.registry.ToolRegistry
 import com.zelton.domain.repository.PreferencesRepository
+import com.zelton.domain.repository.UserPreferences
 import com.zelton.domain.repository.WorkspaceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +34,10 @@ data class HomeUiState(
     val quickActionTools: List<ToolDefinition> = emptyList(),
     val popularTools: List<ToolDefinition> = emptyList(),
     val favoriteTools: List<ToolDefinition> = emptyList(),
+    val favoriteIds: Set<String> = emptySet(),
     val recentTools: List<ToolDefinition> = emptyList(),
     val searchResults: List<ToolDefinition> = emptyList(),
+    val recentSearches: List<String> = emptyList(),
     val offlineOnlyMode: Boolean = false,
     val importedFileRouting: ImportedFileRouting? = null,
     val importError: String? = null
@@ -49,6 +52,7 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
+    private val recentSearchesFlow = MutableStateFlow<List<String>>(emptyList())
     private val importedRoutingFlow = MutableStateFlow<ImportedFileRouting?>(null)
     private val importErrorFlow = MutableStateFlow<String?>(null)
 
@@ -60,27 +64,30 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
             queryFlow,
+            recentSearchesFlow,
             workspaceRepository.observeFavoriteIds(),
             workspaceRepository.observeRecentToolIds(),
             preferencesRepository.preferences
-        ) { query, favIds, recentIds, prefs ->
-            Quadruple(query, favIds, recentIds, prefs)
+        ) { query, recentSearches, favIds, recentIds, prefs ->
+            HomeCombinedInputs(query, recentSearches, favIds, recentIds, prefs)
         },
         importedRoutingFlow,
         importErrorFlow
-    ) { (query, favIds, recentIds, prefs), imported, importErr ->
+    ) { inputs, imported, importErr ->
         val all = registry.getAllDescriptors()
         val byId = all.associateBy { it.id }
         HomeUiState(
-            searchQuery = query,
+            searchQuery = inputs.query,
             totalToolCount = registry.count(),
             categoryCounts = registry.countByCategory(),
             quickActionTools = quickIds.mapNotNull { byId[it] },
             popularTools = all.take(8),
-            favoriteTools = favIds.mapNotNull { byId[it] },
-            recentTools = recentIds.mapNotNull { byId[it] }.take(6),
-            searchResults = if (query.isBlank()) emptyList() else registry.filter(query = query),
-            offlineOnlyMode = prefs.offlineOnlyMode,
+            favoriteTools = inputs.favoriteIds.mapNotNull { byId[it] },
+            favoriteIds = inputs.favoriteIds,
+            recentTools = inputs.recentToolIds.mapNotNull { byId[it] }.take(6),
+            searchResults = if (inputs.query.isBlank()) emptyList() else registry.filter(query = inputs.query),
+            recentSearches = inputs.recentSearches,
+            offlineOnlyMode = inputs.prefs.offlineOnlyMode,
             importedFileRouting = imported,
             importError = importErr
         )
@@ -89,12 +96,50 @@ class HomeViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = HomeUiState(
             totalToolCount = registry.count(),
-            categoryCounts = registry.countByCategory()
+            categoryCounts = registry.countByCategory(),
+            popularTools = registry.getAllDescriptors().take(8)
         )
     )
 
     fun onSearchQueryChange(query: String) {
         queryFlow.value = query
+    }
+
+    fun onSearchSubmitted(query: String = queryFlow.value) {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return
+        recentSearchesFlow.value = buildList {
+            add(normalized)
+            recentSearchesFlow.value
+                .filterNot { it.equals(normalized, ignoreCase = true) }
+                .take(MAX_RECENT_SEARCHES - 1)
+                .forEach { add(it) }
+        }
+    }
+
+    fun selectRecentSearch(term: String) {
+        queryFlow.value = term
+        onSearchSubmitted(term)
+    }
+
+    fun removeRecentSearch(term: String) {
+        recentSearchesFlow.value = recentSearchesFlow.value.filterNot {
+            it.equals(term, ignoreCase = true)
+        }
+    }
+
+    fun clearRecentSearches() {
+        recentSearchesFlow.value = emptyList()
+    }
+
+    fun clearSearch() {
+        queryFlow.value = ""
+    }
+
+    fun toggleFavorite(toolId: String) {
+        viewModelScope.launch {
+            workspaceRepository.toggleFavorite(toolId)
+        }
     }
 
     fun onUniversalFilePicked(uriString: String) {
@@ -133,6 +178,16 @@ class HomeViewModel @Inject constructor(
     fun dismissImportError() {
         importErrorFlow.value = null
     }
+
+    private companion object {
+        const val MAX_RECENT_SEARCHES = 6
+    }
 }
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class HomeCombinedInputs(
+    val query: String,
+    val recentSearches: List<String>,
+    val favoriteIds: Set<String>,
+    val recentToolIds: List<String>,
+    val prefs: UserPreferences
+)

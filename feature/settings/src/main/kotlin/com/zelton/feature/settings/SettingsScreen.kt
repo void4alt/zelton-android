@@ -15,20 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.SettingsBrightness
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +47,18 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.zelton.core.io.SafFileHelper
-import com.zelton.designsystem.components.ZeltonSurfaceCard
+import com.zelton.designsystem.components.LocalStatusBadge
+import com.zelton.designsystem.components.ZeltonBeeLogoMark
+import com.zelton.designsystem.components.ZeltonCard
+import com.zelton.designsystem.components.ZeltonCategoryChip
+import com.zelton.designsystem.components.ZeltonConfirmDialog
+import com.zelton.designsystem.components.ZeltonContentDialog
+import com.zelton.designsystem.components.ZeltonOutlinedButton
+import com.zelton.designsystem.components.ZeltonPrimaryButton
+import com.zelton.designsystem.components.ZeltonSnackbarHost
+import com.zelton.designsystem.components.ZeltonTextButton
+import com.zelton.designsystem.dimensions.ZeltonSpacing
+import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.domain.model.ThemeMode
 import com.zelton.domain.registry.ToolRegistry
 import com.zelton.domain.repository.PreferencesRepository
@@ -130,6 +140,7 @@ fun SettingsScreen(
     appVersionName: String = "1.0.0",
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
+    val colors = ZeltonTheme.colors
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     var showLicenses by rememberSaveable { mutableStateOf(false) }
@@ -144,9 +155,18 @@ fun SettingsScreen(
         viewModel.refreshCacheBytes()
     }
 
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = colors.onPrimaryAccent,
+        checkedTrackColor = colors.primaryAccent,
+        checkedBorderColor = colors.primaryAccent,
+        uncheckedThumbColor = colors.textMuted,
+        uncheckedTrackColor = colors.surfaceElevated,
+        uncheckedBorderColor = colors.border
+    )
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        snackbarHost = { ZeltonSnackbarHost(hostState = snackbarHostState) },
+        containerColor = colors.backgroundPrimary
     ) { scaffoldPadding ->
         Box(
             modifier = Modifier
@@ -156,28 +176,48 @@ fun SettingsScreen(
         ) {
             LazyColumn(
                 modifier = Modifier
-                    .widthIn(max = 720.dp)
+                    .widthIn(max = ZeltonSpacing.settingsWidthMax)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(ZeltonSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)
             ) {
                 item {
-                    Text(text = "Settings", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary
+                    )
                 }
 
                 item {
-                    ZeltonSurfaceCard {
-                        Text("Appearance", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
+                    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Appearance",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Spacer(Modifier.height(ZeltonSpacing.xs))
+                        Text(
+                            text = "Choose Dark Obsidian, Light Ivory, or follow your system theme.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Spacer(Modifier.height(ZeltonSpacing.md))
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
                         ) {
                             ThemeMode.entries.forEach { mode ->
-                                FilterChip(
+                                val icon = when (mode) {
+                                    ThemeMode.DARK -> Icons.Outlined.DarkMode
+                                    ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                                    ThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
+                                }
+                                ZeltonCategoryChip(
+                                    label = mode.label,
                                     selected = prefs.themeMode == mode,
                                     onClick = { viewModel.setThemeMode(mode) },
-                                    label = { Text(mode.label) }
+                                    leadingIcon = icon
                                 )
                             }
                         }
@@ -185,9 +225,20 @@ fun SettingsScreen(
                 }
 
                 item {
-                    ZeltonSurfaceCard {
-                        Text("Offline & Privacy", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
+                    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Offline & Privacy",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            LocalStatusBadge(requiresNetwork = false)
+                        }
+                        Spacer(Modifier.height(ZeltonSpacing.md))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -196,25 +247,35 @@ fun SettingsScreen(
                                     role = Role.Switch,
                                     onValueChange = viewModel::setOfflineOnlyMode
                                 )
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = ZeltonSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Offline-only mode", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    "Blocks optional network calls (HTTP execution, FX sync)",
+                                    text = "Offline-only mode",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Blocks optional network calls (HTTP execution, FX sync)",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colors.textSecondary
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(ZeltonSpacing.md))
                             Switch(
                                 checked = prefs.offlineOnlyMode,
-                                onCheckedChange = null
+                                onCheckedChange = null,
+                                colors = switchColors
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(ZeltonSpacing.sm))
+                        HorizontalDivider(
+                            thickness = ZeltonSpacing.borderWidth,
+                            color = colors.borderSubtle
+                        )
+                        Spacer(Modifier.height(ZeltonSpacing.sm))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -223,74 +284,105 @@ fun SettingsScreen(
                                     role = Role.Switch,
                                     onValueChange = viewModel::setAutoCleanTempFiles
                                 )
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = ZeltonSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-clean temporary files", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    "Removes intermediate working copies after tool runs",
+                                    text = "Auto-clean temporary files",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Removes intermediate working copies after tool runs",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colors.textSecondary
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(ZeltonSpacing.md))
                             Switch(
                                 checked = prefs.autoCleanTempFiles,
-                                onCheckedChange = null
+                                onCheckedChange = null,
+                                colors = switchColors
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(ZeltonSpacing.md))
                         Text(
-                            "Zelton processes files on-device via Android Storage Access Framework, Media3, PdfBox-Android, and Kotlin. No analytics, accounts, or hidden uploads.",
+                            text = "Zelton processes files on-device via Android Storage Access Framework, Media3, PdfBox-Android, and Kotlin. No analytics, accounts, or hidden uploads.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.textSecondary
                         )
                     }
                 }
 
                 item {
-                    ZeltonSurfaceCard {
-                        Text("Storage management", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
+                    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Temporary cache & exports: ${SafFileHelper.formatBytes(cacheBytes)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Storage management",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(ZeltonSpacing.xs))
+                        Text(
+                            text = "Temporary cache & exports: ${SafFileHelper.formatBytes(cacheBytes)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Spacer(Modifier.height(ZeltonSpacing.md))
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
                         ) {
-                            OutlinedButton(onClick = {
-                                viewModel.clearCache {
-                                    scope.launch { snackbarHostState.showSnackbar("Temporary cache cleared") }
+                            ZeltonOutlinedButton(
+                                text = "Clear cache",
+                                onClick = {
+                                    viewModel.clearCache {
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar("Temporary cache cleared")
+                                        }
+                                    }
                                 }
-                            }) {
-                                Text("Clear cache")
-                            }
-                            Button(onClick = { showResetConfirm = true }) {
-                                Text("Reset local data")
-                            }
+                            )
+                            ZeltonPrimaryButton(
+                                text = "Reset local data",
+                                onClick = { showResetConfirm = true }
+                            )
                         }
                     }
                 }
 
                 item {
-                    ZeltonSurfaceCard {
-                        Text("About Zelton", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Version $appVersionName · ${viewModel.toolCount} registered utilities",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { showLicenses = true }) {
-                            Text("Open-source licenses")
+                    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ZeltonBeeLogoMark(
+                                size = 40.dp,
+                                contentDescription = "Zelton"
+                            )
+                            Spacer(Modifier.width(ZeltonSpacing.md))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "About Zelton",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                Spacer(Modifier.height(ZeltonSpacing.xs))
+                                Text(
+                                    text = "Version $appVersionName · ${viewModel.toolCount} registered utilities",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(ZeltonSpacing.sm))
+                        ZeltonTextButton(
+                            text = "Open-source licenses",
+                            onClick = { showLicenses = true }
+                        )
                     }
                 }
             }
@@ -298,52 +390,44 @@ fun SettingsScreen(
     }
 
     if (showResetConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirm = false },
-            title = { Text("Reset local data?") },
-            text = {
-                Text("This clears all cached exports, favorites, recent tools, recent files, and processing history.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showResetConfirm = false
-                        viewModel.clearAllData {
-                            scope.launch { snackbarHostState.showSnackbar("Local workspace data reset") }
-                        }
+        ZeltonConfirmDialog(
+            title = "Reset local data?",
+            message = "This clears all cached exports, favorites, recent tools, recent files, and processing history.",
+            confirmLabel = "Reset",
+            dismissLabel = "Cancel",
+            isDestructive = true,
+            icon = Icons.Rounded.DeleteForever,
+            onConfirm = {
+                showResetConfirm = false
+                viewModel.clearAllData {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar("Local workspace data reset")
                     }
-                ) {
-                    Text("Reset")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showResetConfirm = false }
         )
     }
 
     if (showLicenses) {
-        AlertDialog(
-            onDismissRequest = { showLicenses = false },
-            title = { Text("Open-Source Licenses") },
-            text = {
-                Text(
-                    "Zelton uses:\n" +
-                        "• Jetpack Compose, Material 3, Room, DataStore, Navigation, WorkManager, CameraX, Media3 (Apache 2.0)\n" +
-                        "• Kotlin & Kotlinx Coroutines / Serialization (Apache 2.0)\n" +
-                        "• Dagger Hilt (Apache 2.0)\n" +
-                        "• PdfBox-Android (Apache 2.0)\n" +
-                        "• ZXing Core (Apache 2.0)\n" +
-                        "• Coil (Apache 2.0)\n" +
-                        "• OkHttp (Apache 2.0)",
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showLicenses = false }) { Text("Close") }
-            }
-        )
+        ZeltonContentDialog(
+            title = "Open-Source Licenses",
+            dismissLabel = "Close",
+            onDismiss = { showLicenses = false }
+        ) {
+            Text(
+                text = "Zelton uses:\n" +
+                    "• Jetpack Compose, Material 3, Room, DataStore, Navigation, WorkManager, CameraX, Media3 (Apache 2.0)\n" +
+                    "• Kotlin & Kotlinx Coroutines / Serialization (Apache 2.0)\n" +
+                    "• Dagger Hilt (Apache 2.0)\n" +
+                    "• PdfBox-Android (Apache 2.0)\n" +
+                    "• ZXing Core (Apache 2.0)\n" +
+                    "• Coil (Apache 2.0)\n" +
+                    "• OkHttp (Apache 2.0)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+            )
+        }
     }
 }

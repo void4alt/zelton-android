@@ -1,8 +1,12 @@
 package com.zelton.feature.tool
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,19 +19,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
@@ -37,61 +38,73 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.zelton.core.io.SafFileHelper
 import com.zelton.designsystem.components.LocalStatusBadge
+import com.zelton.designsystem.components.OfflineModeBanner
+import com.zelton.designsystem.components.ZeltonCard
+import com.zelton.designsystem.components.ZeltonCategoryChip
+import com.zelton.designsystem.components.ZeltonCategoryIcon
 import com.zelton.designsystem.components.ZeltonErrorBanner
+import com.zelton.designsystem.components.ZeltonFileItem
+import com.zelton.designsystem.components.ZeltonFilePicker
 import com.zelton.designsystem.components.ZeltonLoadingIndicator
-import com.zelton.designsystem.components.ZeltonSurfaceCard
+import com.zelton.designsystem.components.ZeltonLoadingState
+import com.zelton.designsystem.components.ZeltonPrimaryButton
+import com.zelton.designsystem.components.ZeltonSlider
+import com.zelton.designsystem.components.ZeltonSnackbarHost
+import com.zelton.designsystem.components.ZeltonTextButton
+import com.zelton.designsystem.components.ZeltonTopBar
+import com.zelton.designsystem.dimensions.ZeltonSpacing
+import com.zelton.designsystem.theme.ZeltonTheme
+import com.zelton.designsystem.typography.ZeltonMonoStyle
+import com.zelton.domain.model.GeneratedFile
+import com.zelton.domain.model.ToolDefinition
 import com.zelton.domain.model.ToolExecutionResult
 import com.zelton.domain.model.ToolInputType
 import com.zelton.domain.model.ToolOption
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ToolScreen(
     onBack: () -> Unit,
@@ -99,18 +112,38 @@ fun ToolScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val def = state.definition
+    val colors = ZeltonTheme.colors
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var snackbarIsError by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
+    val motionDuration = rememberMotionDuration(240)
 
     if (def == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Tool not found")
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.backgroundPrimary),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Tool not found",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textSecondary
+            )
         }
         return
+    }
+
+    var converterTargetKey by rememberSaveable(def.id) {
+        mutableStateOf(
+            if (def.id == "util_temperature") "Fahrenheit (°F)"
+            else "Secondary (km/lb/mph/GB)"
+        )
     }
 
     var textFieldValue by remember(def.id) { mutableStateOf(TextFieldValue(state.textInput)) }
@@ -123,9 +156,20 @@ fun ToolScreen(
         }
     }
 
+    val showMessage: (String, Boolean) -> Unit = { msg, isErr ->
+        snackbarIsError = isErr
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
         if (!msg.isNullOrBlank()) {
+            val isErr = msg.contains("fail", ignoreCase = true) ||
+                msg.contains("error", ignoreCase = true) ||
+                msg.contains("unable", ignoreCase = true)
+            snackbarIsError = isErr
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusMessage()
         }
@@ -188,48 +232,99 @@ fun ToolScreen(
             }
             context.startActivity(chooser)
         }.onFailure {
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar("No app available to share this output")
-            }
+            showMessage("No app available to share this output", true)
+        }
+    }
+
+    val handleReset = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.reset()
+        textFieldValue = TextFieldValue("")
+        converterTargetKey = if (def.id == "util_temperature") {
+            "Fahrenheit (°F)"
+        } else {
+            "Secondary (km/lb/mph/GB)"
+        }
+    }
+
+    val handlePasteText = {
+        val clip = clipboard.getText()?.text
+        if (!clip.isNullOrEmpty()) {
+            viewModel.onTextInputChanged(clip)
+        } else {
+            showMessage("Clipboard is empty", false)
+        }
+    }
+
+    val handleJumpToError: (Int, Int?) -> Unit = { line, col ->
+        val offset = computeOffset(textFieldValue.text, line, col ?: 1)
+        textFieldValue = textFieldValue.copy(selection = TextRange(offset))
+        coroutineScope.launch {
+            listState.animateScrollToItem(1)
+            runCatching { inputFocusRequester.requestFocus() }
+        }
+    }
+
+    val handleSaveFile: (GeneratedFile) -> Unit = { file ->
+        viewModel.prepareFileExport(file)
+        createExportDoc.launch(file.displayName)
+    }
+
+    val handleShareFile: (GeneratedFile) -> Unit = { file ->
+        val intent = viewModel.buildShareFileIntent(file)
+        if (intent != null) {
+            launchShareIntent(intent, "Share ${file.displayName}")
+        } else {
+            showMessage("File is no longer available to share", true)
+        }
+    }
+
+    val handleCopyText: (String) -> Unit = { text ->
+        clipboard.setText(AnnotatedString(text))
+        showMessage("Copied output to clipboard", false)
+    }
+
+    val handleExportText: (ToolExecutionResult.TextOutput) -> Unit = { output ->
+        viewModel.prepareTextExport(output)
+        createExportDoc.launch("zelton_${def.id}.${output.extension}")
+    }
+
+    val handleShareText: (ToolExecutionResult.TextOutput) -> Unit = { output ->
+        viewModel.shareTextOutput(output, def.id) { intent ->
+            launchShareIntent(intent, "Share Output")
         }
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = colors.backgroundPrimary,
+        snackbarHost = {
+            ZeltonSnackbarHost(
+                hostState = snackbarHostState,
+                isError = snackbarIsError
+            )
+        },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = def.name,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            def.category.displayName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ZeltonTopBar(
+                title = def.name,
+                subtitle = def.category.displayName,
+                onBack = onBack,
                 actions = {
-                    IconButton(onClick = viewModel::toggleFavorite) {
+                    IconButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.toggleFavorite()
+                    }) {
                         Icon(
                             imageVector = if (state.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             contentDescription = if (state.isFavorite) "Remove favorite" else "Favorite",
-                            tint = if (state.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (state.isFavorite) colors.primaryAccent else colors.textSecondary
                         )
                     }
-                    IconButton(onClick = {
-                        viewModel.reset()
-                        textFieldValue = TextFieldValue("")
-                    }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset")
+                    IconButton(onClick = handleReset) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Reset",
+                            tint = colors.textSecondary
+                        )
                     }
                 }
             )
@@ -239,500 +334,733 @@ fun ToolScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .background(colors.backgroundPrimary)
+                .padding(padding)
+                .imePadding()
+                .navigationBarsPadding()
+                .animateContentSize(animationSpec = tween(durationMillis = motionDuration)),
+            contentPadding = PaddingValues(ZeltonSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 840.dp)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LocalStatusBadge(requiresNetwork = def.requiresNetwork)
-                    Text(
-                        text = def.shortDescription,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            // Item 0: Tool Header
+            item(key = "tool_header") {
+                ToolHeaderSection(
+                    def = def,
+                    offlineOnlyMode = state.offlineOnlyMode
+                )
+            }
+
+            // Route to specialized vs standard layouts
+            when {
+                def.specialUiKey != null -> {
+                    item(key = "special_panel_${def.specialUiKey}") {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = ZeltonSpacing.toolWidthMax)
+                                .fillMaxWidth()
+                        ) {
+                            when (def.specialUiKey) {
+                                "stopwatch_timer" -> StopwatchTimerPanel()
+                                "calculator" -> CalculatorPanel(
+                                    onShowMessage = { msg -> showMessage(msg, false) }
+                                )
+                                "qr_scanner" -> QrScannerPanel(
+                                    onShowMessage = { msg -> showMessage(msg, false) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                def.id == "image_compress" -> {
+                    imageCompressToolItems(
+                        def = def,
+                        state = state,
+                        onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                        onOptionChanged = viewModel::onOptionChanged,
+                        onRunNow = viewModel::runNow,
+                        onReset = handleReset,
+                        onSaveFile = handleSaveFile,
+                        onShareFile = handleShareFile
+                    )
+                }
+
+                def.id == "pdf_merge" -> {
+                    pdfMergeToolItems(
+                        def = def,
+                        state = state,
+                        onPickPdfs = { multiFilePicker.launch(arrayOf("application/pdf")) },
+                        onRemoveFile = viewModel::removeInputFile,
+                        onMoveFile = viewModel::moveInputFile,
+                        onRunNow = viewModel::runNow,
+                        onSaveFile = handleSaveFile,
+                        onShareFile = handleShareFile
+                    )
+                }
+
+                def.id in JSON_TOOL_IDS -> {
+                    jsonEditorToolItems(
+                        def = def,
+                        state = state,
+                        textFieldValue = textFieldValue,
+                        onTextFieldValueChange = { next ->
+                            textFieldValue = next
+                            viewModel.onTextInputChanged(next.text)
+                        },
+                        inputFocusRequester = inputFocusRequester,
+                        onPasteClick = handlePasteText,
+                        onOpenFileClick = {
+                            textFileImporter.launch(arrayOf("application/json", "text/*", "*/*"))
+                        },
+                        onLoadSampleClick = viewModel::loadSample,
+                        onOptionChanged = viewModel::onOptionChanged,
+                        onRunNow = viewModel::runNow,
+                        onJumpToError = handleJumpToError,
+                        onCopyOutput = handleCopyText,
+                        onExportOutput = handleExportText,
+                        onShareOutput = handleShareText
+                    )
+                }
+
+                def.id in CONVERTER_TOOL_IDS -> {
+                    converterToolItems(
+                        def = def,
+                        state = state,
+                        textFieldValue = textFieldValue,
+                        onTextFieldValueChange = { next ->
+                            textFieldValue = next
+                            viewModel.onTextInputChanged(next.text)
+                        },
+                        inputFocusRequester = inputFocusRequester,
+                        targetUnitKey = converterTargetKey,
+                        onTargetUnitKeyChange = { converterTargetKey = it },
+                        onLoadSampleClick = viewModel::loadSample,
+                        onOptionChanged = viewModel::onOptionChanged,
+                        onRunNow = viewModel::runNow,
+                        onCopyText = handleCopyText
+                    )
+                }
+
+                else -> {
+                    standardToolItems(
+                        def = def,
+                        state = state,
+                        textFieldValue = textFieldValue,
+                        onTextFieldValueChange = { next ->
+                            textFieldValue = next
+                            viewModel.onTextInputChanged(next.text)
+                        },
+                        inputFocusRequester = inputFocusRequester,
+                        onPasteClick = handlePasteText,
+                        onOpenTextFileClick = {
+                            textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                        },
+                        onLoadSampleClick = viewModel::loadSample,
+                        onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                        onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                        onRemoveInputFile = viewModel::removeInputFile,
+                        onMoveInputFile = viewModel::moveInputFile,
+                        onOptionChanged = viewModel::onOptionChanged,
+                        onRunNow = viewModel::runNow,
+                        onJumpToError = handleJumpToError,
+                        onCopyText = handleCopyText,
+                        onExportText = handleExportText,
+                        onShareText = handleShareText,
+                        onSaveFile = handleSaveFile,
+                        onShareFile = handleShareFile
                     )
                 }
             }
+        }
+    }
+}
 
-            if (def.specialUiKey != null) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 840.dp)
-                            .fillMaxWidth()
-                    ) {
-                        when (def.specialUiKey) {
-                            "stopwatch_timer" -> StopwatchTimerPanel()
-                            "calculator" -> CalculatorPanel(
-                                onShowMessage = { msg ->
-                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
-                            )
-                            "qr_scanner" -> QrScannerPanel(
-                                onShowMessage = { msg ->
-                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
-                            )
-                        }
-                    }
-                }
-            } else {
-                // Input Section
-                if (def.inputType == ToolInputType.TEXT) {
-                    item {
-                        ZeltonSurfaceCard(
-                            modifier = Modifier
-                                .widthIn(max = 840.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Input", style = MaterialTheme.typography.titleMedium)
-                                Row {
-                                    TextButton(onClick = {
-                                        val clip = clipboard.getText()?.text
-                                        if (!clip.isNullOrEmpty()) {
-                                            viewModel.onTextInputChanged(clip)
-                                        } else {
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Clipboard is empty")
-                                            }
-                                        }
-                                    }) {
-                                        Icon(Icons.Rounded.ContentPaste, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Paste")
-                                    }
-                                    TextButton(onClick = { textFileImporter.launch(arrayOf("text/*", "application/json", "*/*")) }) {
-                                        Icon(Icons.Rounded.FileOpen, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("File")
-                                    }
-                                    if (def.sampleInput != null) {
-                                        TextButton(onClick = viewModel::loadSample) { Text("Sample") }
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = textFieldValue,
-                                onValueChange = { next ->
-                                    textFieldValue = next
-                                    viewModel.onTextInputChanged(next.text)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .focusRequester(inputFocusRequester),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                                placeholder = { Text("Enter or paste input…") }
-                            )
-                        }
-                    }
-                } else if (def.inputType != ToolInputType.NONE) {
-                    item {
-                        val mimeFilters = when (def.inputType) {
-                            ToolInputType.IMAGE, ToolInputType.MULTI_IMAGE -> arrayOf("image/*")
-                            ToolInputType.PDF, ToolInputType.MULTI_PDF -> arrayOf("application/pdf")
-                            ToolInputType.AUDIO -> arrayOf("audio/*")
-                            ToolInputType.VIDEO -> arrayOf("video/*")
-                            else -> arrayOf("*/*")
-                        }
-                        val isMulti = def.inputType == ToolInputType.MULTI_IMAGE ||
-                            def.inputType == ToolInputType.MULTI_PDF ||
-                            def.inputType == ToolInputType.FILE
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolHeaderSection(
+    def: ToolDefinition,
+    offlineOnlyMode: Boolean
+) {
+    val colors = ZeltonTheme.colors
+    Column(
+        modifier = Modifier
+            .widthIn(max = ZeltonSpacing.toolWidthMax)
+            .fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+        ) {
+            ZeltonCategoryIcon(
+                categoryId = def.category.id,
+                showContainer = true,
+                containerSize = 32.dp,
+                size = 18.dp,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            LocalStatusBadge(
+                requiresNetwork = def.requiresNetwork,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            if (def.requiresNetwork && offlineOnlyMode) {
+                OfflineModeBanner(modifier = Modifier.align(Alignment.CenterVertically))
+            }
+        }
+        Text(
+            text = def.shortDescription,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textSecondary
+        )
+    }
+}
 
-                        ZeltonSurfaceCard(
-                            modifier = Modifier
-                                .widthIn(max = 840.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Input Files", style = MaterialTheme.typography.titleMedium)
-                                Button(onClick = {
-                                    if (isMulti) multiFilePicker.launch(mimeFilters)
-                                    else singleFilePicker.launch(mimeFilters)
-                                }) {
-                                    Icon(Icons.Rounded.FileOpen, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (isMulti) "Add Files" else "Choose File")
-                                }
-                            }
-                            if (state.selectedFiles.isEmpty()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "No file selected yet. Files stay on this device.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Spacer(Modifier.height(10.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    state.selectedFiles.forEachIndexed { idx, file ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    file.displayName,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    "${file.mimeType} · ${SafFileHelper.formatBytes(file.sizeBytes)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            if (isMulti && state.selectedFiles.size > 1) {
-                                                IconButton(
-                                                    onClick = { viewModel.moveInputFile(idx, idx - 1) },
-                                                    enabled = idx > 0
-                                                ) {
-                                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up")
-                                                }
-                                                IconButton(
-                                                    onClick = { viewModel.moveInputFile(idx, idx + 1) },
-                                                    enabled = idx < state.selectedFiles.lastIndex
-                                                ) {
-                                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down")
-                                                }
-                                            }
-                                            IconButton(onClick = { viewModel.removeInputFile(idx) }) {
-                                                Icon(Icons.Rounded.Close, contentDescription = "Remove")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Options Section
-                if (def.options.isNotEmpty()) {
-                    item {
-                        ZeltonSurfaceCard(
-                            modifier = Modifier
-                                .widthIn(max = 840.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Text("Options", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                def.options.forEach { opt ->
-                                    when (opt) {
-                                        is ToolOption.SelectOption -> {
-                                            val current = state.options[opt.key] ?: opt.defaultValue
-                                            Column {
-                                                Text(opt.label, style = MaterialTheme.typography.labelMedium)
-                                                Spacer(Modifier.height(4.dp))
-                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    opt.choices.forEach { choice ->
-                                                        FilterChip(
-                                                            selected = current == choice,
-                                                            onClick = { viewModel.onOptionChanged(opt.key, choice) },
-                                                            label = { Text(choice) }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        is ToolOption.ToggleOption -> {
-                                            val checked = state.options[opt.key]?.toBooleanStrictOrNull() ?: opt.defaultValue
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .toggleable(
-                                                        value = checked,
-                                                        role = Role.Switch,
-                                                        onValueChange = { viewModel.onOptionChanged(opt.key, it.toString()) }
-                                                    )
-                                                    .padding(vertical = 2.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    opt.label,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Spacer(Modifier.width(12.dp))
-                                                Switch(
-                                                    checked = checked,
-                                                    onCheckedChange = null
-                                                )
-                                            }
-                                        }
-                                        is ToolOption.SliderOption -> {
-                                            val value = state.options[opt.key]?.toFloatOrNull() ?: opt.defaultValue
-                                            Column {
-                                                val displayVal = when {
-                                                    opt.step >= 1f -> value.roundToInt().toString()
-                                                    opt.step < 0.1f -> String.format(Locale.US, "%.2f", value)
-                                                    else -> String.format(Locale.US, "%.1f", value)
-                                                }
-                                                Text(
-                                                    "${opt.label}: $displayVal${opt.unit}",
-                                                    style = MaterialTheme.typography.labelMedium
-                                                )
-                                                Slider(
-                                                    value = value.coerceIn(opt.min, opt.max),
-                                                    onValueChange = { raw ->
-                                                        val snapped = if (opt.step > 0f) {
-                                                            val steps = ((raw - opt.min) / opt.step).roundToInt()
-                                                            (opt.min + steps * opt.step).coerceIn(opt.min, opt.max)
-                                                        } else {
-                                                            raw.coerceIn(opt.min, opt.max)
-                                                        }
-                                                        viewModel.onOptionChanged(opt.key, snapped.toString())
-                                                    },
-                                                    valueRange = opt.min..opt.max
-                                                )
-                                            }
-                                        }
-                                        is ToolOption.TextOption -> {
-                                            val value = state.options[opt.key] ?: opt.defaultValue
-                                            OutlinedTextField(
-                                                value = value,
-                                                onValueChange = { viewModel.onOptionChanged(opt.key, it) },
-                                                label = { Text(opt.label) },
-                                                placeholder = { Text(opt.placeholder) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                singleLine = !opt.multiline
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Action Bar
-                item {
-                    Button(
-                        onClick = viewModel::runNow,
-                        enabled = !state.isRunning,
-                        modifier = Modifier
-                            .widthIn(max = 840.dp)
-                            .fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(def.actionLabel)
-                    }
-                }
-
-                if (state.isRunning) {
-                    item {
-                        ZeltonLoadingIndicator(
-                            message = state.progressMessage.ifBlank { "Processing…" },
-                            progress = state.progress,
-                            modifier = Modifier
-                                .widthIn(max = 840.dp)
-                                .fillMaxWidth()
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.standardToolItems(
+    def: ToolDefinition,
+    state: ToolScreenState,
+    textFieldValue: TextFieldValue,
+    onTextFieldValueChange: (TextFieldValue) -> Unit,
+    inputFocusRequester: FocusRequester,
+    onPasteClick: () -> Unit,
+    onOpenTextFileClick: () -> Unit,
+    onLoadSampleClick: () -> Unit,
+    onPickSingleFile: (Array<String>) -> Unit,
+    onPickMultiFiles: (Array<String>) -> Unit,
+    onRemoveInputFile: (Int) -> Unit,
+    onMoveInputFile: (Int, Int) -> Unit,
+    onOptionChanged: (String, String) -> Unit,
+    onRunNow: () -> Unit,
+    onJumpToError: (Int, Int?) -> Unit,
+    onCopyText: (String) -> Unit,
+    onExportText: (ToolExecutionResult.TextOutput) -> Unit,
+    onShareText: (ToolExecutionResult.TextOutput) -> Unit,
+    onSaveFile: (GeneratedFile) -> Unit,
+    onShareFile: (GeneratedFile) -> Unit
+) {
+    // Item 1: Input section
+    if (def.inputType == ToolInputType.TEXT) {
+        item(key = "standard_text_input") {
+            val colors = ZeltonTheme.colors
+            val haptics = LocalHapticFeedback.current
+            ZeltonCard(
+                modifier = Modifier
+                    .widthIn(max = ZeltonSpacing.toolWidthMax)
+                    .fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Input",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ZeltonTextButton(
+                            text = "Paste",
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPasteClick()
+                            },
+                            leadingIcon = Icons.Rounded.ContentPaste
                         )
-                    }
-                }
-
-                // Output / Error Display
-                when (val res = state.result) {
-                    is ToolExecutionResult.Error -> {
-                        item {
-                            ZeltonErrorBanner(
-                                message = res.message,
-                                line = res.line,
-                                column = res.column,
-                                modifier = Modifier
-                                    .widthIn(max = 840.dp)
-                                    .fillMaxWidth(),
-                                onJumpToError = if (res.line != null && def.inputType == ToolInputType.TEXT) {
-                                    {
-                                        val offset = computeOffset(textFieldValue.text, res.line!!, res.column ?: 1)
-                                        textFieldValue = textFieldValue.copy(selection = TextRange(offset))
-                                        coroutineScope.launch {
-                                            listState.animateScrollToItem(1)
-                                            runCatching { inputFocusRequester.requestFocus() }
-                                        }
-                                    }
-                                } else null
+                        ZeltonTextButton(
+                            text = "File",
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenTextFileClick()
+                            },
+                            leadingIcon = Icons.Rounded.FileOpen
+                        )
+                        if (def.sampleInput != null) {
+                            ZeltonTextButton(
+                                text = "Sample",
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onLoadSampleClick()
+                                }
                             )
                         }
                     }
+                }
+                Spacer(Modifier.height(ZeltonSpacing.sm))
+                OutlinedTextField(
+                    value = textFieldValue,
+                    onValueChange = onTextFieldValueChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .focusRequester(inputFocusRequester),
+                    textStyle = ZeltonMonoStyle.copy(color = colors.textPrimary),
+                    placeholder = {
+                        Text(
+                            text = "Enter or paste input…",
+                            style = ZeltonMonoStyle,
+                            color = colors.textMuted
+                        )
+                    },
+                    shape = ZeltonTheme.shapes.input,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.primaryAccent,
+                        unfocusedBorderColor = colors.border,
+                        cursorColor = colors.primaryAccent
+                    )
+                )
+            }
+        }
+    } else if (def.inputType != ToolInputType.NONE) {
+        item(key = "standard_file_input") {
+            val haptics = LocalHapticFeedback.current
+            val mimeFilters = when (def.inputType) {
+                ToolInputType.IMAGE, ToolInputType.MULTI_IMAGE -> arrayOf("image/*")
+                ToolInputType.PDF, ToolInputType.MULTI_PDF -> arrayOf("application/pdf")
+                ToolInputType.AUDIO -> arrayOf("audio/*", "application/ogg")
+                ToolInputType.VIDEO -> arrayOf("video/*")
+                else -> arrayOf("*/*")
+            }
+            val isMulti = def.inputType == ToolInputType.MULTI_IMAGE ||
+                def.inputType == ToolInputType.MULTI_PDF ||
+                (def.inputType == ToolInputType.FILE && def.id != "files_inspector")
 
-                    is ToolExecutionResult.TextOutput -> {
-                        if (res.stats.isNotEmpty()) {
-                            item {
-                                FlowRow(
-                                    modifier = Modifier
-                                        .widthIn(max = 840.dp)
-                                        .fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    res.stats.forEach { stat ->
-                                        ZeltonSurfaceCard {
-                                            Text(stat.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(stat.value, style = MaterialTheme.typography.titleMedium)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item {
-                            ZeltonSurfaceCard(
-                                modifier = Modifier
-                                    .widthIn(max = 840.dp)
-                                    .fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Output", style = MaterialTheme.typography.titleMedium)
-                                    Row {
-                                        IconButton(onClick = {
-                                            clipboard.setText(AnnotatedString(res.text))
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Copied output to clipboard")
-                                            }
-                                        }) {
-                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
-                                        }
-                                        IconButton(onClick = {
-                                            viewModel.prepareTextExport(res)
-                                            createExportDoc.launch("zelton_${def.id}.${res.extension}")
-                                        }) {
-                                            Icon(Icons.Rounded.Download, contentDescription = "Export")
-                                        }
-                                        IconButton(onClick = {
-                                            viewModel.shareTextOutput(res, def.id) { intent ->
-                                                launchShareIntent(intent, "Share Output")
-                                            }
-                                        }) {
-                                            Icon(Icons.Rounded.Share, contentDescription = "Share")
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = res.text,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
-                                )
-                            }
-                        }
-                    }
+            val pickerItems = state.selectedFiles.mapIndexed { idx, file ->
+                val sizeLabel = if (file.sizeBytes >= 0L) SafFileHelper.formatBytes(file.sizeBytes) else "Unknown size"
+                ZeltonFileItem(
+                    id = "${idx}_${file.uriString}",
+                    displayName = file.displayName,
+                    metadataText = "${file.mimeType} · $sizeLabel"
+                )
+            }
 
-                    is ToolExecutionResult.FileOutput -> {
-                        if (res.stats.isNotEmpty()) {
-                            item {
-                                FlowRow(
-                                    modifier = Modifier
-                                        .widthIn(max = 840.dp)
-                                        .fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    res.stats.forEach { stat ->
-                                        ZeltonSurfaceCard {
-                                            Text(stat.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(stat.value, style = MaterialTheme.typography.titleMedium)
-                                        }
-                                    }
-                                }
-                            }
+            Column(
+                modifier = Modifier
+                    .widthIn(max = ZeltonSpacing.toolWidthMax)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)
+            ) {
+                ZeltonFilePicker(
+                    title = "Input Files",
+                    files = pickerItems,
+                    isMulti = isMulti,
+                    emptyHint = "No file selected yet. Files stay on this device.",
+                    onPickFiles = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (isMulti) onPickMultiFiles(mimeFilters)
+                        else onPickSingleFile(mimeFilters)
+                    },
+                    onRemoveFile = { idx ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRemoveInputFile(idx)
+                    },
+                    onMoveFile = if (isMulti) {
+                        { from, to ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMoveInputFile(from, to)
                         }
-                        item {
-                            ZeltonSurfaceCard(
-                                modifier = Modifier
-                                    .widthIn(max = 840.dp)
-                                    .fillMaxWidth()
-                            ) {
-                                Text(
-                                    res.message.ifBlank { "Output ready" },
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    res.files.forEach { file ->
-                                        if (file.mimeType.startsWith("image/")) {
-                                            AsyncImage(
-                                                model = File(file.filePath),
-                                                contentDescription = file.displayName,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(220.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    file.displayName,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    "${file.mimeType} · ${SafFileHelper.formatBytes(file.sizeBytes)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            OutlinedButton(onClick = {
-                                                viewModel.prepareFileExport(file)
-                                                createExportDoc.launch(file.displayName)
-                                            }) {
-                                                Icon(Icons.Rounded.Download, null, Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Save")
-                                            }
-                                            Spacer(Modifier.width(6.dp))
-                                            IconButton(onClick = {
-                                                val intent = viewModel.buildShareFileIntent(file)
-                                                if (intent != null) {
-                                                    launchShareIntent(intent, "Share ${file.displayName}")
-                                                } else {
-                                                    coroutineScope.launch {
-                                                        snackbarHostState.showSnackbar("File is no longer available to share")
-                                                    }
-                                                }
-                                            }) {
-                                                Icon(Icons.Rounded.Share, contentDescription = "Share")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    } else null
+                )
 
-                    null -> Unit
+                val singleImage = state.selectedFiles.firstOrNull()
+                if (singleImage != null && def.inputType == ToolInputType.IMAGE) {
+                    val colors = ZeltonTheme.colors
+                    AsyncImage(
+                        model = Uri.parse(singleImage.uriString),
+                        contentDescription = singleImage.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(ZeltonTheme.shapes.input)
+                            .background(colors.surfaceCard)
+                    )
                 }
             }
         }
+    }
+
+    // Options Section
+    if (def.options.isNotEmpty()) {
+        item(key = "standard_options") {
+            val colors = ZeltonTheme.colors
+            val haptics = LocalHapticFeedback.current
+            ZeltonCard(
+                modifier = Modifier
+                    .widthIn(max = ZeltonSpacing.toolWidthMax)
+                    .fillMaxWidth()
+            ) {
+                Text(
+                    text = "Options",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary
+                )
+                Spacer(Modifier.height(ZeltonSpacing.md))
+                Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)) {
+                    def.options.forEach { opt ->
+                        when (opt) {
+                            is ToolOption.SelectOption -> {
+                                val current = state.options[opt.key] ?: opt.defaultValue
+                                Column {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textSecondary
+                                    )
+                                    Spacer(Modifier.height(ZeltonSpacing.sm))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+                                    ) {
+                                        opt.choices.forEach { choice ->
+                                            ZeltonCategoryChip(
+                                                label = choice,
+                                                selected = current == choice,
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onOptionChanged(opt.key, choice)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            is ToolOption.ToggleOption -> {
+                                val checked = state.options[opt.key]?.toBooleanStrictOrNull() ?: opt.defaultValue
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value = checked,
+                                            role = Role.Switch,
+                                            onValueChange = { next ->
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onOptionChanged(opt.key, next.toString())
+                                            }
+                                        )
+                                        .padding(vertical = ZeltonSpacing.xs),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(ZeltonSpacing.md))
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = null,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = colors.onPrimaryAccent,
+                                            checkedTrackColor = colors.primaryAccent
+                                        )
+                                    )
+                                }
+                            }
+
+                            is ToolOption.SliderOption -> {
+                                val value = state.options[opt.key]?.toFloatOrNull() ?: opt.defaultValue
+                                ZeltonSlider(
+                                    label = opt.label,
+                                    value = value,
+                                    onValueChange = { next ->
+                                        val formatted = if (opt.step >= 1f) {
+                                            next.roundToInt().toString()
+                                        } else {
+                                            next.toString()
+                                        }
+                                        onOptionChanged(opt.key, formatted)
+                                    },
+                                    valueRange = opt.min..opt.max,
+                                    step = opt.step,
+                                    unit = opt.unit
+                                )
+                            }
+
+                            is ToolOption.TextOption -> {
+                                val value = state.options[opt.key] ?: opt.defaultValue
+                                OutlinedTextField(
+                                    value = value,
+                                    onValueChange = { onOptionChanged(opt.key, it) },
+                                    label = { Text(opt.label) },
+                                    placeholder = { Text(opt.placeholder) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textStyle = ZeltonMonoStyle.copy(color = colors.textPrimary),
+                                    singleLine = !opt.multiline,
+                                    minLines = if (opt.multiline) 3 else 1,
+                                    maxLines = if (opt.multiline) 6 else 1,
+                                    shape = ZeltonTheme.shapes.input,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = colors.primaryAccent,
+                                        unfocusedBorderColor = colors.border,
+                                        cursorColor = colors.primaryAccent
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Primary Action Bar
+    item(key = "standard_action") {
+        val haptics = LocalHapticFeedback.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        ZeltonPrimaryButton(
+            text = def.actionLabel,
+            onClick = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRunNow()
+            },
+            enabled = !state.isRunning,
+            isLoading = state.isRunning,
+            leadingIcon = Icons.Rounded.PlayArrow,
+            modifier = Modifier
+                .widthIn(max = ZeltonSpacing.toolWidthMax)
+                .fillMaxWidth()
+        )
+    }
+
+    if (state.isRunning) {
+        item(key = "standard_loading") {
+            val isHeavyMedia = def.inputType in setOf(
+                ToolInputType.AUDIO,
+                ToolInputType.VIDEO,
+                ToolInputType.PDF,
+                ToolInputType.MULTI_PDF,
+                ToolInputType.IMAGE,
+                ToolInputType.MULTI_IMAGE
+            )
+            if (isHeavyMedia) {
+                ZeltonLoadingState(
+                    title = "Processing ${def.name}…",
+                    subtitle = state.progressMessage.ifBlank { "Working locally on-device" },
+                    progress = state.progress,
+                    modifier = Modifier
+                        .widthIn(max = ZeltonSpacing.toolWidthMax)
+                        .fillMaxWidth()
+                )
+            } else {
+                ZeltonLoadingIndicator(
+                    message = state.progressMessage.ifBlank { "Processing…" },
+                    progress = state.progress,
+                    modifier = Modifier
+                        .widthIn(max = ZeltonSpacing.toolWidthMax)
+                        .fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    // Output / Error Display
+    when (val res = state.result) {
+        is ToolExecutionResult.Error -> {
+            item(key = "standard_error") {
+                ZeltonErrorBanner(
+                    message = res.message,
+                    line = res.line,
+                    column = res.column,
+                    modifier = Modifier
+                        .widthIn(max = ZeltonSpacing.toolWidthMax)
+                        .fillMaxWidth(),
+                    onJumpToError = if (res.line != null && def.inputType == ToolInputType.TEXT) {
+                        { onJumpToError(res.line!!, res.column) }
+                    } else null
+                )
+            }
+        }
+
+        is ToolExecutionResult.TextOutput -> {
+            if (res.stats.isNotEmpty()) {
+                item(key = "standard_text_stats") {
+                    StatSummaryStrip(
+                        stats = res.stats,
+                        modifier = Modifier.widthIn(max = ZeltonSpacing.toolWidthMax)
+                    )
+                }
+            }
+            item(key = "standard_text_output") {
+                val colors = ZeltonTheme.colors
+                val haptics = LocalHapticFeedback.current
+                ZeltonCard(
+                    modifier = Modifier
+                        .widthIn(max = ZeltonSpacing.toolWidthMax)
+                        .fillMaxWidth(),
+                    elevated = true
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Output",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Row {
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCopyText(res.text)
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy",
+                                    tint = colors.primaryAccent
+                                )
+                            }
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onExportText(res)
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = "Export",
+                                    tint = colors.textSecondary
+                                )
+                            }
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onShareText(res)
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = "Share",
+                                    tint = colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(ZeltonSpacing.sm))
+                    Surface(
+                        shape = ZeltonTheme.shapes.input,
+                        color = colors.backgroundSecondary,
+                        border = BorderStroke(ZeltonSpacing.borderWidth, colors.border)
+                    ) {
+                        Text(
+                            text = res.text,
+                            style = ZeltonMonoStyle.copy(color = colors.textPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ZeltonSpacing.md)
+                        )
+                    }
+                    if (!res.secondaryPreview.isNullOrBlank()) {
+                        Spacer(Modifier.height(ZeltonSpacing.sm))
+                        Text(
+                            text = res.secondaryPreview.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        is ToolExecutionResult.FileOutput -> {
+            if (res.stats.isNotEmpty()) {
+                item(key = "standard_file_stats") {
+                    StatSummaryStrip(
+                        stats = res.stats,
+                        modifier = Modifier.widthIn(max = ZeltonSpacing.toolWidthMax)
+                    )
+                }
+            }
+            item(key = "standard_file_output_header") {
+                val colors = ZeltonTheme.colors
+                ZeltonCard(
+                    modifier = Modifier
+                        .widthIn(max = ZeltonSpacing.toolWidthMax)
+                        .fillMaxWidth(),
+                    elevated = true
+                ) {
+                    Text(
+                        text = res.message.ifBlank { "Output ready" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    if (res.files.size == 1) {
+                        val file = res.files.first()
+                        Spacer(Modifier.height(ZeltonSpacing.md))
+                        StandardFileOutputItemBody(
+                            file = file,
+                            onSave = { onSaveFile(file) },
+                            onShare = { onShareFile(file) }
+                        )
+                    }
+                }
+            }
+            if (res.files.size > 1) {
+                items(
+                    count = res.files.size,
+                    key = { idx -> "standard_file_${idx}_${res.files[idx].filePath}" }
+                ) { idx ->
+                    val file = res.files[idx]
+                    ZeltonCard(
+                        modifier = Modifier
+                            .widthIn(max = ZeltonSpacing.toolWidthMax)
+                            .fillMaxWidth(),
+                        elevated = true
+                    ) {
+                        StandardFileOutputItemBody(
+                            file = file,
+                            onSave = { onSaveFile(file) },
+                            onShare = { onShareFile(file) }
+                        )
+                    }
+                }
+            }
+        }
+
+        null -> Unit
+    }
+}
+
+@Composable
+private fun StandardFileOutputItemBody(
+    file: GeneratedFile,
+    onSave: () -> Unit,
+    onShare: () -> Unit
+) {
+    val colors = ZeltonTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)) {
+        when {
+            file.mimeType.startsWith("image/") -> {
+                AsyncImage(
+                    model = File(file.filePath),
+                    contentDescription = file.displayName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .clip(ZeltonTheme.shapes.input)
+                        .background(colors.backgroundSecondary)
+                )
+            }
+            file.mimeType.startsWith("audio/") -> {
+                AudioOutputPreviewCard(file = file)
+            }
+            file.mimeType.startsWith("video/") -> {
+                VideoOutputPreviewCard(file = file)
+            }
+            file.mimeType == "application/pdf" -> {
+                PdfOutputPreviewCard(file = file)
+            }
+        }
+        FileOutputActionRow(
+            file = file,
+            onSave = onSave,
+            onShare = onShare
+        )
     }
 }
 

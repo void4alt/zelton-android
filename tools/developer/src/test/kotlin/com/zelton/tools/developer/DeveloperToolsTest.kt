@@ -16,6 +16,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.net.ServerSocket
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
+import javax.xml.transform.ErrorListener
+import javax.xml.transform.Source
+import javax.xml.transform.Templates
+import javax.xml.transform.Transformer
+import javax.xml.transform.TransformerConfigurationException
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.URIResolver
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -439,5 +449,77 @@ class DeveloperToolsTest {
             assertEquals(HttpRequestBuilderTool.MAX_RESPONSE_BYTES, bytesStat)
             assertTrue(capped.stats.any { it.label == "Truncated" })
         }
+    }
+
+    @Test
+    fun xmlFormatterHandlesUnsupportedHarmonyFeaturesWhileBlockingXxe() {
+        val tool = XmlFormatterTool()
+        val harmonyLikeDbf = {
+            val delegate = DocumentBuilderFactory.newInstance()
+            object : DocumentBuilderFactory() {
+                override fun newDocumentBuilder(): DocumentBuilder = delegate.newDocumentBuilder()
+                override fun setAttribute(name: String?, value: Any?) {
+                    throw IllegalArgumentException("Unsupported attribute: $name")
+                }
+                override fun getAttribute(name: String?): Any = delegate.getAttribute(name)
+                override fun setFeature(name: String?, value: Boolean) {
+                    throw ParserConfigurationException("Unsupported feature: $name")
+                }
+                override fun getFeature(name: String?): Boolean = false
+            }
+        }
+        val harmonyLikeTf = {
+            val delegate = TransformerFactory.newInstance()
+            object : TransformerFactory() {
+                override fun newTransformer(source: Source?): Transformer = delegate.newTransformer(source)
+                override fun newTransformer(): Transformer = delegate.newTransformer()
+                override fun newTemplates(source: Source?): Templates = delegate.newTemplates(source)
+                override fun getAssociatedStylesheet(source: Source?, media: String?, title: String?, charset: String?): Source =
+                    delegate.getAssociatedStylesheet(source, media, title, charset)
+                override fun setURIResolver(resolver: URIResolver?) { delegate.uriResolver = resolver }
+                override fun getURIResolver(): URIResolver = delegate.uriResolver
+                override fun setFeature(name: String?, value: Boolean) {
+                    throw TransformerConfigurationException("Unsupported feature: $name")
+                }
+                override fun getFeature(name: String?): Boolean = false
+                override fun setAttribute(name: String?, value: Any?) {
+                    throw IllegalArgumentException("Unsupported attribute: $name")
+                }
+                override fun getAttribute(name: String?): Any = delegate.getAttribute(name)
+                override fun setErrorListener(listener: ErrorListener?) { delegate.errorListener = listener }
+                override fun getErrorListener(): ErrorListener = delegate.errorListener
+            }
+        }
+
+        // Valid XML succeeds even when all Xerces/JAXP features throw
+        val ok = tool.executeWithFactories(
+            ToolExecutionRequest("<root><a>1</a></root>"),
+            documentBuilderFactoryProvider = harmonyLikeDbf,
+            transformerFactoryProvider = harmonyLikeTf
+        ) as ToolExecutionResult.TextOutput
+        assertTrue(ok.text.contains("<root>"))
+        assertTrue(ok.text.contains("<a>1</a>"))
+
+        // DOCTYPE and ENTITY declarations are rejected even without disallow-doctype-decl
+        for (payload in listOf(
+            "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><root>&xxe;</root>",
+            "<!doctype root><root/>",
+            "<!ENTITY foo \"bar\"><root/>"
+        )) {
+            val err = tool.executeWithFactories(
+                ToolExecutionRequest(payload),
+                documentBuilderFactoryProvider = harmonyLikeDbf,
+                transformerFactoryProvider = harmonyLikeTf
+            ) as ToolExecutionResult.Error
+            assertEquals("DOCTYPE declarations are not allowed for security", err.message)
+        }
+
+        // Comments and CDATA containing literal <!DOCTYPE or <!ENTITY text are allowed
+        val withCommentAndCdata = tool.executeWithFactories(
+            ToolExecutionRequest("<root><!-- <!DOCTYPE ignored> --><msg><![CDATA[<!ENTITY safe>]]></msg></root>"),
+            documentBuilderFactoryProvider = harmonyLikeDbf,
+            transformerFactoryProvider = harmonyLikeTf
+        )
+        assertTrue(withCommentAndCdata is ToolExecutionResult.TextOutput)
     }
 }

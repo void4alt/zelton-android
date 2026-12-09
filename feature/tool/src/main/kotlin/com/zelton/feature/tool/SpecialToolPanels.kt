@@ -13,24 +13,36 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,13 +58,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -62,14 +77,22 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.zelton.core.math.MathExpressionEvaluator
+import com.zelton.designsystem.components.ZeltonCard
 import com.zelton.designsystem.components.ZeltonErrorBanner
-import com.zelton.designsystem.components.ZeltonSurfaceCard
+import com.zelton.designsystem.components.ZeltonOutlinedButton
+import com.zelton.designsystem.components.ZeltonPrimaryButton
+import com.zelton.designsystem.components.ZeltonSecondaryButton
+import com.zelton.designsystem.dimensions.ZeltonSpacing
+import com.zelton.designsystem.theme.ZeltonTheme
+import com.zelton.designsystem.typography.ZeltonMonoStyle
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.concurrent.Executors
 
 @Composable
 fun StopwatchTimerPanel() {
+    val colors = ZeltonTheme.colors
+    val haptics = LocalHapticFeedback.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var swRunning by rememberSaveable { mutableStateOf(false) }
     var swAccumulatedMs by rememberSaveable { mutableLongStateOf(0L) }
@@ -113,33 +136,88 @@ fun StopwatchTimerPanel() {
         else swLapsRaw.split(',').mapNotNull { it.toLongOrNull() }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Stopwatch") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Timer") })
+    Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)) {
+        Surface(
+            shape = ZeltonTheme.shapes.input,
+            color = colors.surfaceCard,
+            border = BorderStroke(ZeltonSpacing.borderWidth, colors.border)
+        ) {
+            TabRow(
+                selectedTabIndex = tab,
+                containerColor = colors.surfaceCard,
+                contentColor = colors.primaryAccent,
+                indicator = { tabPositions ->
+                    if (tab in tabPositions.indices) {
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[tab]),
+                            color = colors.primaryAccent
+                        )
+                    }
+                }
+            ) {
+                Tab(
+                    selected = tab == 0,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        tab = 0
+                    },
+                    text = {
+                        Text(
+                            text = "Stopwatch",
+                            color = if (tab == 0) colors.primaryAccent else colors.textSecondary
+                        )
+                    }
+                )
+                Tab(
+                    selected = tab == 1,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        tab = 1
+                    },
+                    text = {
+                        Text(
+                            text = "Timer",
+                            color = if (tab == 1) colors.primaryAccent else colors.textSecondary
+                        )
+                    }
+                )
+            }
         }
+
         if (tab == 0) {
-            ZeltonSurfaceCard {
+            ZeltonCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = formatMillis(swDisplayMs),
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace)
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    color = colors.textPrimary
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        if (swRunning) {
-                            swAccumulatedMs += (System.currentTimeMillis() - swStartEpochMs).coerceAtLeast(0L)
-                            swDisplayMs = swAccumulatedMs
-                            swRunning = false
-                        } else {
-                            swStartEpochMs = System.currentTimeMillis()
-                            swRunning = true
-                        }
-                    }) {
-                        Text(if (swRunning) "Pause" else "Start")
-                    }
-                    OutlinedButton(
+                Spacer(Modifier.height(ZeltonSpacing.md))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+                ) {
+                    ZeltonPrimaryButton(
+                        text = if (swRunning) "Pause" else "Start",
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (swRunning) {
+                                swAccumulatedMs += (System.currentTimeMillis() - swStartEpochMs).coerceAtLeast(0L)
+                                swDisplayMs = swAccumulatedMs
+                                swRunning = false
+                            } else {
+                                swStartEpochMs = System.currentTimeMillis()
+                                swRunning = true
+                            }
+                        },
+                        leadingIcon = if (swRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZeltonSecondaryButton(
+                        text = "Lap",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val current = if (swRunning) {
                                 swAccumulatedMs + (System.currentTimeMillis() - swStartEpochMs).coerceAtLeast(0L)
                             } else swAccumulatedMs
@@ -147,41 +225,64 @@ fun StopwatchTimerPanel() {
                                 swLapsRaw = if (swLapsRaw.isBlank()) current.toString() else "$current,$swLapsRaw"
                             }
                         },
-                        enabled = swDisplayMs > 0L
-                    ) {
-                        Text("Lap")
-                    }
-                    OutlinedButton(
+                        enabled = swDisplayMs > 0L,
+                        leadingIcon = Icons.Rounded.Flag
+                    )
+                    ZeltonOutlinedButton(
+                        text = "Reset",
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             swRunning = false
                             swAccumulatedMs = 0L
                             swStartEpochMs = 0L
                             swDisplayMs = 0L
                             swLapsRaw = ""
                         },
-                        enabled = swRunning || swDisplayMs > 0L || laps.isNotEmpty()
-                    ) {
-                        Text("Reset")
-                    }
+                        enabled = swRunning || swDisplayMs > 0L || laps.isNotEmpty(),
+                        leadingIcon = Icons.Rounded.Refresh
+                    )
                 }
                 if (laps.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    laps.take(10).forEachIndexed { idx, value ->
-                        Text(
-                            text = "Lap ${laps.size - idx}: ${formatMillis(value)}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
-                        )
+                    Spacer(Modifier.height(ZeltonSpacing.md))
+                    Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)) {
+                        laps.take(10).forEachIndexed { idx, value ->
+                            Surface(
+                                shape = ZeltonTheme.shapes.small,
+                                color = colors.backgroundSecondary
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = ZeltonSpacing.md, vertical = ZeltonSpacing.sm),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Lap ${laps.size - idx}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textSecondary
+                                    )
+                                    Text(
+                                        text = formatMillis(value),
+                                        style = ZeltonMonoStyle,
+                                        color = colors.primaryAccent
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         } else {
-            ZeltonSurfaceCard {
+            ZeltonCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (tmRemainingMs == 0L) "Done! 00:00.0" else formatMillis(tmRemainingMs),
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace)
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    color = if (tmRemainingMs == 0L) colors.success else colors.textPrimary
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(ZeltonSpacing.md))
+                Row(horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
                     OutlinedTextField(
                         value = minutesText,
                         onValueChange = {
@@ -193,7 +294,13 @@ fun StopwatchTimerPanel() {
                         },
                         label = { Text("Min") },
                         modifier = Modifier.weight(1f),
-                        singleLine = true
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = ZeltonTheme.shapes.input,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primaryAccent,
+                            unfocusedBorderColor = colors.border
+                        )
                     )
                     OutlinedTextField(
                         value = secondsText,
@@ -206,35 +313,51 @@ fun StopwatchTimerPanel() {
                         },
                         label = { Text("Sec") },
                         modifier = Modifier.weight(1f),
-                        singleLine = true
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = ZeltonTheme.shapes.input,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primaryAccent,
+                            unfocusedBorderColor = colors.border
+                        )
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        if (tmRunning) {
-                            tmRemainingMs = (tmEndEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                Spacer(Modifier.height(ZeltonSpacing.md))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+                ) {
+                    ZeltonPrimaryButton(
+                        text = if (tmRunning) "Pause" else "Start",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (tmRunning) {
+                                tmRemainingMs = (tmEndEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                                tmRunning = false
+                            } else {
+                                if (tmRemainingMs == 0L) {
+                                    tmRemainingMs = ((minutesText.toLongOrNull() ?: 0L) * 60 +
+                                        (secondsText.toLongOrNull() ?: 0L)) * 1000L
+                                }
+                                if (tmRemainingMs > 0L) {
+                                    tmEndEpochMs = System.currentTimeMillis() + tmRemainingMs
+                                    tmRunning = true
+                                }
+                            }
+                        },
+                        leadingIcon = if (tmRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZeltonOutlinedButton(
+                        text = "Reset",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             tmRunning = false
-                        } else {
-                            if (tmRemainingMs == 0L) {
-                                tmRemainingMs = ((minutesText.toLongOrNull() ?: 0L) * 60 +
-                                    (secondsText.toLongOrNull() ?: 0L)) * 1000L
-                            }
-                            if (tmRemainingMs > 0L) {
-                                tmEndEpochMs = System.currentTimeMillis() + tmRemainingMs
-                                tmRunning = true
-                            }
-                        }
-                    }) {
-                        Text(if (tmRunning) "Pause" else "Start")
-                    }
-                    OutlinedButton(onClick = {
-                        tmRunning = false
-                        tmRemainingMs = ((minutesText.toLongOrNull() ?: 0L) * 60 +
-                            (secondsText.toLongOrNull() ?: 0L)) * 1000L
-                    }) {
-                        Text("Reset")
-                    }
+                            tmRemainingMs = ((minutesText.toLongOrNull() ?: 0L) * 60 +
+                                (secondsText.toLongOrNull() ?: 0L)) * 1000L
+                        },
+                        leadingIcon = Icons.Rounded.Refresh
+                    )
                 }
             }
         }
@@ -251,6 +374,8 @@ private fun formatMillis(ms: Long): String {
 
 @Composable
 fun CalculatorPanel(onShowMessage: (String) -> Unit = {}) {
+    val colors = ZeltonTheme.colors
+    val haptics = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
     var expression by rememberSaveable { mutableStateOf("") }
     val evaluated = remember(expression) {
@@ -264,64 +389,112 @@ fun CalculatorPanel(onShowMessage: (String) -> Unit = {}) {
         listOf("0", ".", "^", "⌫"),
         listOf("sin(", "cos(", "sqrt(", "ln(")
     )
+    val isErrorResult = evaluated == "Syntax error" || evaluated == "Math error"
 
-    ZeltonSurfaceCard {
+    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = expression,
             onValueChange = { expression = it },
             label = { Text("Expression") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (evaluated.isNotEmpty()) "= $evaluated" else "= 0",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
+            singleLine = true,
+            textStyle = ZeltonMonoStyle.copy(color = colors.textPrimary),
+            shape = ZeltonTheme.shapes.input,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.primaryAccent,
+                unfocusedBorderColor = colors.border,
+                cursorColor = colors.primaryAccent
             )
-            if (evaluated.isNotEmpty() && evaluated != "Syntax error" && evaluated != "Math error") {
-                IconButton(onClick = {
-                    clipboard.setText(AnnotatedString(evaluated))
-                    onShowMessage("Copied result to clipboard")
-                }) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy result")
+        )
+        Spacer(Modifier.height(ZeltonSpacing.sm))
+        Surface(
+            shape = ZeltonTheme.shapes.input,
+            color = colors.backgroundSecondary,
+            border = BorderStroke(
+                ZeltonSpacing.borderWidth,
+                if (isErrorResult) colors.error.copy(alpha = 0.5f) else colors.border
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ZeltonSpacing.md, vertical = ZeltonSpacing.sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (evaluated.isNotEmpty()) "= $evaluated" else "= 0",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (isErrorResult) colors.error else colors.primaryAccent,
+                    modifier = Modifier.weight(1f)
+                )
+                if (evaluated.isNotEmpty() && !isErrorResult) {
+                    IconButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        clipboard.setText(AnnotatedString(evaluated))
+                        onShowMessage("Copied result to clipboard")
+                    }) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy result",
+                            tint = colors.primaryAccent
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(ZeltonSpacing.md))
+        Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
             rows.forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
                 ) {
                     row.forEach { key ->
+                        val isOperator = key in setOf("/", "*", "-", "+", "^")
+                        val isDestructive = key == "C" || key == "⌫"
+                        val container = when {
+                            isOperator -> colors.primaryAccent
+                            isDestructive -> colors.surfaceElevated
+                            else -> colors.backgroundSecondary
+                        }
+                        val content = when {
+                            isOperator -> colors.onPrimaryAccent
+                            isDestructive -> colors.warning
+                            else -> colors.textPrimary
+                        }
                         FilledTonalButton(
                             onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 when (key) {
                                     "C" -> expression = ""
                                     "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
                                     else -> expression += key
                                 }
                             },
+                            shape = ZeltonTheme.shapes.input,
+                            contentPadding = PaddingValues(vertical = ZeltonSpacing.md),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = container,
+                                contentColor = content
+                            ),
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = ZeltonSpacing.minTouchTarget)
                                 .then(
                                     if (key == "⌫") Modifier.semantics { contentDescription = "Backspace" }
                                     else if (key == "C") Modifier.semantics { contentDescription = "Clear" }
                                     else Modifier
                                 )
                         ) {
-                            Text(key, maxLines = 1)
+                            Text(
+                                text = key,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -335,6 +508,8 @@ fun evaluateMathExpression(input: String): String =
 
 @Composable
 fun QrScannerPanel(onShowMessage: (String) -> Unit = {}) {
+    val colors = ZeltonTheme.colors
+    val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val clipboard = LocalClipboardManager.current
@@ -351,12 +526,26 @@ fun QrScannerPanel(onShowMessage: (String) -> Unit = {}) {
         ActivityResultContracts.RequestPermission()
     ) { granted -> hasCameraPerm = granted }
 
-    ZeltonSurfaceCard {
+    ZeltonCard(modifier = Modifier.fillMaxWidth()) {
         if (!hasCameraPerm) {
-            Text("Camera permission is required to scan live QR & barcodes offline.")
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
-                Text("Grant Camera Permission")
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)
+            ) {
+                Text(
+                    text = "Camera permission is required to scan live QR & barcodes offline.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.textSecondary
+                )
+                ZeltonPrimaryButton(
+                    text = "Grant Camera Permission",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        permLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    leadingIcon = Icons.Rounded.QrCodeScanner,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         } else {
             val executor = remember(lifecycleOwner) { Executors.newSingleThreadExecutor() }
@@ -474,35 +663,56 @@ fun QrScannerPanel(onShowMessage: (String) -> Unit = {}) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(260.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(ZeltonTheme.shapes.input)
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(ZeltonSpacing.md))
             if (scannedValue != null) {
-                Text("Scanned result:", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = scannedValue.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+                    text = "Scanned result:",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textSecondary
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        clipboard.setText(AnnotatedString(scannedValue.orEmpty()))
-                        onShowMessage("Copied scanned value to clipboard")
-                    }) {
-                        Text("Copy scanned value")
-                    }
-                    OutlinedButton(onClick = { scannedValue = null }) {
-                        Text("Clear")
-                    }
+                Spacer(Modifier.height(ZeltonSpacing.xs))
+                Surface(
+                    shape = ZeltonTheme.shapes.input,
+                    color = colors.backgroundSecondary,
+                    border = BorderStroke(ZeltonSpacing.borderWidth, colors.border)
+                ) {
+                    Text(
+                        text = scannedValue.orEmpty(),
+                        style = ZeltonMonoStyle.copy(color = colors.textPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(ZeltonSpacing.md)
+                    )
+                }
+                Spacer(Modifier.height(ZeltonSpacing.md))
+                Row(horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
+                    ZeltonPrimaryButton(
+                        text = "Copy scanned value",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            clipboard.setText(AnnotatedString(scannedValue.orEmpty()))
+                            onShowMessage("Copied scanned value to clipboard")
+                        },
+                        leadingIcon = Icons.Rounded.ContentCopy,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZeltonOutlinedButton(
+                        text = "Clear",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scannedValue = null
+                        }
+                    )
                 }
             } else {
                 Text(
-                    "Point camera at a QR code or barcode…",
+                    text = "Point camera at a QR code or barcode…",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.textSecondary
                 )
             }
         }

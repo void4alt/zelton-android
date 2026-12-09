@@ -1,6 +1,25 @@
 package com.zelton.navigation
 
+import android.animation.ValueAnimator
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,51 +27,64 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.zelton.designsystem.components.ZeltonLogoMark
-import com.zelton.designsystem.components.ZeltonSurfaceCard
+import com.zelton.designsystem.components.ZeltonBeeLogoMark
+import com.zelton.designsystem.components.ZeltonBottomBar
+import com.zelton.designsystem.components.ZeltonCard
+import com.zelton.designsystem.components.ZeltonCategoryIcon
+import com.zelton.designsystem.components.ZeltonNavDestination
+import com.zelton.designsystem.components.ZeltonNavigationRail
+import com.zelton.designsystem.components.ZeltonOutlinedButton
+import com.zelton.designsystem.components.ZeltonPrimaryButton
+import com.zelton.designsystem.components.ZeltonTextButton
+import com.zelton.designsystem.components.ZeltonWordmark
+import com.zelton.designsystem.dimensions.ZeltonSpacing
+import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.domain.model.ToolCategory
 import com.zelton.feature.explore.ExploreScreen
 import com.zelton.feature.home.HomeScreen
@@ -76,12 +108,57 @@ object ZeltonRoutes {
     }
 }
 
-private data class NavTab(
-    val route: String,
-    val basePrefix: String,
-    val label: String,
-    val icon: ImageVector
-)
+private const val TRANSITION_DURATION_MS = 240
+private const val EXIT_DURATION_MS = 200
+
+private fun routeOrder(route: String?): Int = when {
+    route == null -> 0
+    route.startsWith("home") -> 0
+    route.startsWith("explore") -> 1
+    route.startsWith("library") -> 2
+    route.startsWith("settings") -> 3
+    route.startsWith("tool/") -> 4
+    else -> 0
+}
+
+@Composable
+private fun rememberReducedMotionEnabled(): Boolean {
+    val context = LocalContext.current
+
+    fun readReducedMotion(): Boolean {
+        val animatorsDisabled = !ValueAnimator.areAnimatorsEnabled()
+        val scaleZero = runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+        return animatorsDisabled || scaleZero
+    }
+
+    var reduced by remember(context) { mutableStateOf(readReducedMotion()) }
+
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = readReducedMotion()
+            }
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                observer
+            )
+        }
+        onDispose {
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
+    }
+
+    return reduced
+}
 
 @Composable
 fun ZeltonNavHost(
@@ -91,8 +168,13 @@ fun ZeltonNavHost(
     incomingFileUri: String? = null,
     onConsumeIncomingFile: () -> Unit = {}
 ) {
+    val reducedMotion = rememberReducedMotionEnabled()
+
     if (showOnboarding) {
-        OnboardingFlow(onDone = onCompleteOnboarding)
+        OnboardingFlow(
+            reducedMotion = reducedMotion,
+            onDone = onCompleteOnboarding
+        )
         return
     }
 
@@ -100,29 +182,65 @@ fun ZeltonNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route.orEmpty()
 
-    val tabs = remember {
+    val destinations = remember {
         listOf(
-            NavTab(ZeltonRoutes.HOME, "home", "Home", Icons.Rounded.Home),
-            NavTab(ZeltonRoutes.explore(), "explore", "Explore", Icons.Rounded.Explore),
-            NavTab(ZeltonRoutes.LIBRARY, "library", "Library", Icons.Rounded.CollectionsBookmark),
-            NavTab(ZeltonRoutes.SETTINGS, "settings", "Settings", Icons.Rounded.Settings)
+            ZeltonNavDestination(
+                id = "home",
+                label = "Home",
+                icon = Icons.Outlined.Home,
+                selectedIcon = Icons.Rounded.Home
+            ),
+            ZeltonNavDestination(
+                id = "explore",
+                label = "Explore",
+                icon = Icons.Outlined.Explore,
+                selectedIcon = Icons.Rounded.Explore
+            ),
+            ZeltonNavDestination(
+                id = "library",
+                label = "Favorites",
+                icon = Icons.Rounded.StarOutline,
+                selectedIcon = Icons.Rounded.Star
+            ),
+            ZeltonNavDestination(
+                id = "settings",
+                label = "Settings",
+                icon = Icons.Outlined.Settings,
+                selectedIcon = Icons.Rounded.Settings
+            )
         )
     }
 
+    val selectedId = remember(currentRoute, destinations) {
+        destinations.firstOrNull { currentRoute.startsWith(it.id) }?.id ?: "home"
+    }
     val showNavChrome = !currentRoute.startsWith("tool/")
 
     LaunchedEffect(incomingFileUri) {
         if (!incomingFileUri.isNullOrBlank() && !currentRoute.startsWith("home")) {
             navController.navigate(ZeltonRoutes.HOME) {
-                popUpTo(ZeltonRoutes.HOME) { inclusive = false }
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = false
+                    saveState = true
+                }
                 launchSingleTop = true
+                restoreState = true
             }
         }
     }
 
-    val navigateToTab: (NavTab) -> Unit = { tab ->
-        navController.navigate(tab.route) {
-            popUpTo(ZeltonRoutes.HOME) { saveState = true }
+    val navigateToTab: (String) -> Unit = { destId ->
+        val targetRoute = when (destId) {
+            "home" -> ZeltonRoutes.HOME
+            "explore" -> ZeltonRoutes.explore()
+            "library" -> ZeltonRoutes.LIBRARY
+            "settings" -> ZeltonRoutes.SETTINGS
+            else -> ZeltonRoutes.HOME
+        }
+        navController.navigate(targetRoute) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
             launchSingleTop = true
             restoreState = true
         }
@@ -132,19 +250,28 @@ fun ZeltonNavHost(
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
+            containerColor = ZeltonTheme.colors.backgroundPrimary,
             bottomBar = {
-                if (showNavChrome && !useRail) {
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentRoute.startsWith(tab.basePrefix)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) }
-                            )
-                        }
+                AnimatedVisibility(
+                    visible = showNavChrome && !useRail,
+                    enter = if (reducedMotion) {
+                        fadeIn(animationSpec = snap())
+                    } else {
+                        fadeIn(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) { it }
+                    },
+                    exit = if (reducedMotion) {
+                        fadeOut(animationSpec = snap())
+                    } else {
+                        fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) { it }
                     }
+                ) {
+                    ZeltonBottomBar(
+                        destinations = destinations,
+                        selectedId = selectedId,
+                        onSelect = { dest -> navigateToTab(dest.id) }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -152,26 +279,34 @@ fun ZeltonNavHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
             ) {
-                if (showNavChrome && useRail) {
-                    NavigationRail(
-                        modifier = Modifier.fillMaxHeight(),
-                        header = {
-                            Spacer(Modifier.height(12.dp))
-                            ZeltonLogoMark(size = 32.dp)
-                            Spacer(Modifier.height(8.dp))
-                        }
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = currentRoute.startsWith(tab.basePrefix)
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) }
-                            )
-                        }
+                AnimatedVisibility(
+                    visible = showNavChrome && useRail,
+                    enter = if (reducedMotion) {
+                        fadeIn(animationSpec = snap())
+                    } else {
+                        fadeIn(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) { -it }
+                    },
+                    exit = if (reducedMotion) {
+                        fadeOut(animationSpec = snap())
+                    } else {
+                        fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) { -it }
                     }
+                ) {
+                    ZeltonNavigationRail(
+                        destinations = destinations,
+                        selectedId = selectedId,
+                        onSelect = { dest -> navigateToTab(dest.id) },
+                        header = {
+                            Spacer(Modifier.height(ZeltonSpacing.md))
+                            ZeltonBeeLogoMark(size = 36.dp, contentDescription = "Zelton")
+                            Spacer(Modifier.height(ZeltonSpacing.sm))
+                        }
+                    )
                 }
 
                 NavHost(
@@ -179,7 +314,65 @@ fun ZeltonNavHost(
                     startDestination = ZeltonRoutes.HOME,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxHeight(),
+                    enterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(animationSpec = snap())
+                        } else {
+                            val targetRoute = targetState.destination.route
+                            val initialRoute = initialState.destination.route
+                            if (targetRoute?.startsWith("tool/") == true) {
+                                fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 8 }
+                            } else {
+                                val direction = if (routeOrder(targetRoute) >= routeOrder(initialRoute)) 1 else -1
+                                fadeIn(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) {
+                                        direction * (it / 16)
+                                    }
+                            }
+                        }
+                    },
+                    exitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(animationSpec = snap())
+                        } else {
+                            val targetRoute = targetState.destination.route
+                            val initialRoute = initialState.destination.route
+                            if (targetRoute?.startsWith("tool/") == true) {
+                                fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 12 }
+                            } else {
+                                val direction = if (routeOrder(targetRoute) >= routeOrder(initialRoute)) 1 else -1
+                                fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) {
+                                        -direction * (it / 16)
+                                    }
+                            }
+                        }
+                    },
+                    popEnterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(animationSpec = snap())
+                        } else if (initialState.destination.route?.startsWith("tool/") == true) {
+                            fadeIn(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) { -it / 12 }
+                        } else {
+                            fadeIn(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) { -it / 16 }
+                        }
+                    },
+                    popExitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(animationSpec = snap())
+                        } else if (initialState.destination.route?.startsWith("tool/") == true) {
+                            fadeOut(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) { it / 8 }
+                        } else {
+                            fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) { it / 16 }
+                        }
+                    }
                 ) {
                     composable(ZeltonRoutes.HOME) {
                         HomeScreen(
@@ -187,10 +380,15 @@ fun ZeltonNavHost(
                                 navController.navigate(ZeltonRoutes.tool(toolId, uri))
                             },
                             onOpenCategory = { cat ->
-                                navController.navigate(ZeltonRoutes.explore(cat))
+                                navController.navigate(ZeltonRoutes.explore(cat)) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                }
                             },
                             onOpenExplore = {
-                                navController.navigate(ZeltonRoutes.explore())
+                                navigateToTab("explore")
                             },
                             incomingFileUri = incomingFileUri,
                             onConsumeIncomingFile = onConsumeIncomingFile
@@ -242,27 +440,53 @@ fun ZeltonNavHost(
     }
 }
 
+private data class OnboardingSlide(
+    val title: String,
+    val description: String,
+    val categoryId: String
+)
+
 @Composable
-private fun OnboardingFlow(onDone: () -> Unit) {
+private fun OnboardingFlow(
+    reducedMotion: Boolean,
+    onDone: () -> Unit
+) {
+    val colors = ZeltonTheme.colors
     var page by rememberSaveable { mutableIntStateOf(0) }
-    val slides = listOf(
-        "Local-First Utilities" to "Run image, PDF, developer, text, data, audio, and video tools directly on your phone. No accounts or hidden uploads.",
-        "Universal File Import" to "Pick any file from storage or share into Zelton. It detects the type and routes straight to matching native tools.",
-        "Fast & Modular" to "Engines load on demand to keep startup fast and memory lean on mid-range Android devices."
-    )
+    val slides = remember {
+        listOf(
+            OnboardingSlide(
+                title = "Local-First Utilities",
+                description = "Run image, PDF, developer, text, data, audio, and video tools directly on your phone. No accounts or hidden uploads.",
+                categoryId = "utilities"
+            ),
+            OnboardingSlide(
+                title = "Universal File Import",
+                description = "Pick any file from storage or share into Zelton. It detects the type and routes straight to matching native tools.",
+                categoryId = "files"
+            ),
+            OnboardingSlide(
+                title = "Fast & Modular",
+                description = "Engines load on demand to keep startup fast and memory lean on mid-range Android devices.",
+                categoryId = "developer"
+            )
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .systemBarsPadding(),
+            .background(colors.backgroundPrimary)
+            .systemBarsPadding()
+            .imePadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 560.dp)
+                .widthIn(max = ZeltonSpacing.compactWidthMax)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(ZeltonSpacing.xxl),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -270,49 +494,143 @@ private fun OnboardingFlow(onDone: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ZeltonLogoMark(size = 34.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("ZELTON", style = MaterialTheme.typography.titleLarge)
-                }
-                TextButton(onClick = onDone) { Text("Skip") }
+                ZeltonWordmark(markSize = 36.dp)
+                ZeltonTextButton(
+                    text = "Skip",
+                    onClick = onDone,
+                    contentColor = colors.textSecondary
+                )
             }
 
-            ZeltonSurfaceCard(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 24.dp)
+                    .padding(vertical = ZeltonSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.lg)
             ) {
-                Text(
-                    text = "${page + 1} / ${slides.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(slides[page].first, style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    slides[page].second,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                ZeltonCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevated = true
+                ) {
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
+                            } else {
+                                val forward = targetState >= initialState
+                                val dir = if (forward) 1 else -1
+                                (fadeIn(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(tween(TRANSITION_DURATION_MS, easing = FastOutSlowInEasing)) {
+                                        dir * (it / 8)
+                                    }) togetherWith
+                                    (fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+                                        slideOutHorizontally(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) {
+                                            -dir * (it / 8)
+                                        })
+                            }
+                        },
+                        label = "OnboardingSlide"
+                    ) { activePage ->
+                        val slide = slides[activePage]
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ZeltonCategoryIcon(
+                                    categoryId = slide.categoryId,
+                                    showContainer = true,
+                                    containerSize = 44.dp,
+                                    size = 22.dp
+                                )
+                                Text(
+                                    text = "${activePage + 1} / ${slides.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.primaryAccent
+                                )
+                            }
+                            Spacer(Modifier.height(ZeltonSpacing.lg))
+                            Text(
+                                text = slide.title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = colors.textPrimary
+                            )
+                            Spacer(Modifier.height(ZeltonSpacing.sm))
+                            Text(
+                                text = slide.description,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                }
+
+                OnboardingStepIndicator(
+                    currentStep = page,
+                    totalSteps = slides.size,
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (page > 0) {
-                    OutlinedButton(onClick = { page-- }) { Text("Back") }
+                    ZeltonOutlinedButton(
+                        text = "Back",
+                        onClick = { page-- }
+                    )
                 } else {
-                    Spacer(Modifier.height(1.dp))
+                    Spacer(Modifier.width(1.dp))
                 }
-                Button(onClick = {
-                    if (page < slides.lastIndex) page++ else onDone()
-                }) {
-                    Text(if (page < slides.lastIndex) "Next" else "Start Using Zelton")
-                }
+                ZeltonPrimaryButton(
+                    text = if (page < slides.lastIndex) "Next" else "Get Started",
+                    onClick = {
+                        if (page < slides.lastIndex) page++ else onDone()
+                    }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingStepIndicator(
+    currentStep: Int,
+    totalSteps: Int,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = ZeltonTheme.colors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(totalSteps) { index ->
+            val isActive = index == currentStep
+            val width by animateDpAsState(
+                targetValue = if (isActive) 28.dp else 8.dp,
+                animationSpec = if (reducedMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                label = "StepWidth_$index"
+            )
+            val color by animateColorAsState(
+                targetValue = if (isActive) colors.primaryAccent else colors.border,
+                animationSpec = if (reducedMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                label = "StepColor_$index"
+            )
+            Box(
+                modifier = Modifier
+                    .width(width)
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
         }
     }
 }

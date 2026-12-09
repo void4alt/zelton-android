@@ -1,17 +1,25 @@
 package com.zelton.feature.explore
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -19,36 +27,50 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.zelton.designsystem.components.LocalStatusBadge
+import com.zelton.designsystem.components.ZeltonCategoryChip
 import com.zelton.designsystem.components.ZeltonEmptyState
-import com.zelton.designsystem.components.ZeltonSurfaceCard
+import com.zelton.designsystem.components.ZeltonLoadingState
+import com.zelton.designsystem.components.ZeltonSearchBar
+import com.zelton.designsystem.components.ZeltonToolCard
+import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.domain.model.ToolCategory
 import com.zelton.domain.model.ToolDefinition
 import com.zelton.domain.model.ToolSortOption
@@ -71,7 +93,8 @@ data class ExploreUiState(
     val tools: List<ToolDefinition> = emptyList(),
     val favoriteIds: Set<String> = emptySet(),
     val categoryCounts: Map<ToolCategory, Int> = emptyMap(),
-    val totalCount: Int = 0
+    val totalCount: Int = 0,
+    val isLoading: Boolean = false
 )
 
 @HiltViewModel
@@ -117,7 +140,8 @@ class ExploreViewModel @Inject constructor(
             ),
             favoriteIds = favIds,
             categoryCounts = registry.countByCategory(),
-            totalCount = registry.count()
+            totalCount = registry.count(),
+            isLoading = false
         )
     }.stateIn(
         scope = viewModelScope,
@@ -125,7 +149,8 @@ class ExploreViewModel @Inject constructor(
         initialValue = ExploreUiState(
             tools = registry.getAllDescriptors(),
             categoryCounts = registry.countByCategory(),
-            totalCount = registry.count()
+            totalCount = registry.count(),
+            isLoading = false
         )
     )
 
@@ -135,6 +160,12 @@ class ExploreViewModel @Inject constructor(
     fun toggleFavoritesOnly() { favoritesOnlyFlow.value = !favoritesOnlyFlow.value }
     fun toggleFavorite(toolId: String) {
         viewModelScope.launch { workspaceRepository.toggleFavorite(toolId) }
+    }
+
+    fun resetFilters() {
+        queryFlow.value = ""
+        categoryFlow.value = null
+        favoritesOnlyFlow.value = false
     }
 }
 
@@ -147,7 +178,21 @@ fun ExploreScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var lastAppliedInitial by rememberSaveable { mutableStateOf<String?>(null) }
     val categoryRowState = rememberLazyListState()
-    val sortedCategories = ToolCategory.entries.sortedBy { it.order }
+    val sortedCategories = remember { ToolCategory.entries.sortedBy { it.order } }
+    val sortOptions = remember {
+        listOf(
+            ToolSortOption.POPULAR,
+            ToolSortOption.RECENTLY_ADDED,
+            ToolSortOption.ALPHABETICAL,
+            ToolSortOption.RECENTLY_USED
+        )
+    }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val haptic = LocalHapticFeedback.current
+    val colors = ZeltonTheme.colors
+    val spacing = ZeltonTheme.spacing
 
     LaunchedEffect(initialCategory) {
         if (initialCategory != null && lastAppliedInitial != initialCategory.name) {
@@ -160,159 +205,229 @@ fun ExploreScreen(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.backgroundPrimary)
+            .windowInsetsPadding(
+                WindowInsets.ime.union(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                )
+            )
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Explore (${state.tools.size}/${state.totalCount})",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::setQuery,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Filter catalogue by name, tag, format…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setQuery("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            LazyRow(
-                state = categoryRowState,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    FilterChip(
-                        selected = state.selectedCategory == null,
-                        onClick = { viewModel.setCategory(null) },
-                        label = { Text("All (${state.totalCount})") }
-                    )
-                }
-                items(sortedCategories) { cat ->
-                    FilterChip(
-                        selected = state.selectedCategory == cat,
-                        onClick = {
-                            viewModel.setCategory(if (state.selectedCategory == cat) null else cat)
-                        },
-                        label = { Text("${cat.displayName} (${state.categoryCounts[cat] ?: 0})") }
-                    )
-                }
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = state.favoritesOnly,
-                        onClick = viewModel::toggleFavoritesOnly,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Favorites") }
-                    )
-                }
-                items(ToolSortOption.entries) { sort ->
-                    FilterChip(
-                        selected = state.sortOption == sort,
-                        onClick = { viewModel.setSort(sort) },
-                        label = { Text(sort.label) }
-                    )
-                }
-            }
+        val isWide = maxWidth >= 600.dp
+        val columns = when {
+            maxWidth >= 840.dp -> 3
+            maxWidth >= 600.dp -> 2
+            else -> 1
         }
+        val horizontalPadding = if (isWide) spacing.xxl else spacing.lg
 
-        if (state.tools.isEmpty()) {
-            ZeltonEmptyState(
-                title = "No tools match these filters",
-                subtitle = "Reset search or category filters to browse the catalogue.",
-                actionLabel = "Reset filters",
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                onAction = {
-                    viewModel.setQuery("")
-                    viewModel.setCategory(null)
-                    if (state.favoritesOnly) viewModel.toggleFavoritesOnly()
-                }
-            )
-        } else {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val columns = when {
-                    maxWidth >= 840.dp -> 3
-                    maxWidth >= 600.dp -> 2
-                    else -> 1
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    items(state.tools, key = { it.id }) { tool ->
-                        val isFav = tool.id in state.favoriteIds
-                        ZeltonSurfaceCard(onClick = { onOpenTool(tool.id) }) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = tool.category.displayName,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                        LocalStatusBadge(requiresNetwork = tool.requiresNetwork)
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = tool.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = tool.shortDescription,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(onClick = { viewModel.toggleFavorite(tool.id) }) {
-                                    Icon(
-                                        imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                        contentDescription = if (isFav) "Remove favorite" else "Favorite",
-                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                    Text(
+                        text = "Explore (${state.tools.size}/${state.totalCount})",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics {
+                            heading()
+                            contentDescription = "Explore, showing ${state.tools.size} of ${state.totalCount} tools"
+                        }
+                    )
+                    LocalStatusBadge(requiresNetwork = false)
+                }
+
+                ZeltonSearchBar(
+                    query = state.query,
+                    onQueryChange = viewModel::setQuery,
+                    placeholder = "Filter catalogue by name, tag, format…",
+                    onSearch = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                )
+
+                LazyRow(
+                    state = categoryRowState,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    item(key = "cat_all") {
+                        val allSelected = state.selectedCategory == null
+                        ZeltonCategoryChip(
+                            label = "All",
+                            selected = allSelected,
+                            onClick = { viewModel.setCategory(null) },
+                            count = state.totalCount,
+                            leadingIcon = Icons.Outlined.Widgets,
+                            modifier = Modifier.semantics {
+                                stateDescription = if (allSelected) "Selected" else "Not selected"
                             }
+                        )
+                    }
+                    items(sortedCategories, key = { it.id }) { cat ->
+                        val selected = state.selectedCategory == cat
+                        ZeltonCategoryChip(
+                            label = cat.displayName,
+                            selected = selected,
+                            onClick = {
+                                viewModel.setCategory(if (selected) null else cat)
+                            },
+                            categoryId = cat.id,
+                            count = state.categoryCounts[cat] ?: 0,
+                            modifier = Modifier.semantics {
+                                stateDescription = if (selected) "Selected" else "Not selected"
+                            }
+                        )
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    item(key = "filter_favorites") {
+                        ZeltonCategoryChip(
+                            label = "Favorites",
+                            selected = state.favoritesOnly,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.toggleFavoritesOnly()
+                            },
+                            leadingIcon = if (state.favoritesOnly) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            modifier = Modifier.semantics {
+                                stateDescription = if (state.favoritesOnly) "Selected" else "Not selected"
+                            }
+                        )
+                    }
+                    items(sortOptions, key = { it.name }) { sort ->
+                        val selected = state.sortOption == sort
+                        ZeltonCategoryChip(
+                            label = sort.label,
+                            selected = selected,
+                            onClick = { viewModel.setSort(sort) },
+                            leadingIcon = sortIconFor(sort),
+                            modifier = Modifier.semantics {
+                                stateDescription = if (selected) "Selected" else "Not selected"
+                            }
+                        )
+                    }
+                }
+            }
+
+            when {
+                state.isLoading -> {
+                    ZeltonLoadingState(
+                        title = "Loading tools",
+                        subtitle = "Preparing your local utility catalogue…",
+                        modifier = Modifier.padding(
+                            horizontal = horizontalPadding,
+                            vertical = spacing.lg
+                        )
+                    )
+                }
+
+                state.tools.isEmpty() -> {
+                    ZeltonEmptyState(
+                        title = "No tools match these filters",
+                        subtitle = "Reset search or category filters to browse the catalogue.",
+                        icon = Icons.Rounded.SearchOff,
+                        actionLabel = "Reset filters",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        onAction = viewModel::resetFilters
+                    )
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = horizontalPadding,
+                            end = horizontalPadding,
+                            top = spacing.xs,
+                            bottom = spacing.xxl
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                    ) {
+                        items(state.tools, key = { it.id }) { tool ->
+                            val isFav = tool.id in state.favoriteIds
+                            ExploreToolGridCard(
+                                tool = tool,
+                                isFavorite = isFav,
+                                onClick = { onOpenTool(tool.id) },
+                                onFavoriteToggle = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.toggleFavorite(tool.id)
+                                },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .then(
+                                        if (columns > 1) Modifier.heightIn(min = 168.dp) else Modifier
+                                    )
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ExploreToolGridCard(
+    tool: ToolDefinition,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onFavoriteToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var pulseCount by remember { mutableIntStateOf(0) }
+    val scale by animateFloatAsState(
+        targetValue = if (pulseCount % 2 == 1) 1.02f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        finishedListener = {
+            if (pulseCount % 2 == 1) {
+                pulseCount++
+            }
+        },
+        label = "exploreFavoritePulse"
+    )
+
+    ZeltonToolCard(
+        title = tool.name,
+        description = tool.shortDescription,
+        categoryLabel = tool.category.displayName,
+        categoryId = tool.category.id,
+        onClick = onClick,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        isFavorite = isFavorite,
+        onFavoriteToggle = {
+            pulseCount++
+            onFavoriteToggle()
+        },
+        requiresNetwork = tool.requiresNetwork
+    )
+}
+
+private fun sortIconFor(sort: ToolSortOption): ImageVector = when (sort) {
+    ToolSortOption.POPULAR -> Icons.Rounded.Whatshot
+    ToolSortOption.RECENTLY_ADDED -> Icons.Rounded.NewReleases
+    ToolSortOption.ALPHABETICAL -> Icons.Rounded.SortByAlpha
+    ToolSortOption.RECENTLY_USED -> Icons.Rounded.History
 }

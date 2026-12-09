@@ -126,8 +126,8 @@ class ZeltonScreensTest {
             composeRule.onNode(hasText("PDF") and hasText("12 tools")).performClick()
             assertEquals(ToolCategory.PDF, openedCategory)
 
-            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Search tools, formats, actions…"))
-            composeRule.onNodeWithText("Search tools, formats, actions…").performTextInput("Merge PDF")
+            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Search 100+ tools..."))
+            composeRule.onNodeWithText("Search 100+ tools...").performTextInput("Merge PDF")
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             composeRule.waitForIdle()
             composeRule.onNode(
@@ -238,9 +238,9 @@ class ZeltonScreensTest {
             }
 
             composeRule.onNodeWithText("No favorites yet").assertIsDisplayed()
-            composeRule.onNodeWithText("Recent").performClick()
+            composeRule.onNodeWithText("Recently Used").performClick()
             composeRule.onNodeWithText("No recently used tools").assertIsDisplayed()
-            composeRule.onNodeWithText("Files").performClick()
+            composeRule.onNodeWithText("Recent Files").performClick()
             composeRule.onNodeWithText("No recent files").assertIsDisplayed()
             composeRule.onNodeWithText("History").performClick()
             composeRule.onNodeWithText("No processing history").assertIsDisplayed()
@@ -262,13 +262,13 @@ class ZeltonScreensTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("42 words").assertIsDisplayed()
-            composeRule.onNodeWithText("Files").performClick()
+            composeRule.onNodeWithText("Recent Files").performClick()
             composeRule.onNodeWithText("data.json").assertIsDisplayed()
             composeRule.onNodeWithText("data.json").performClick()
             assertEquals("file:///tmp/data.json", openedUri)
             assertTrue(openedTool != null)
 
-            composeRule.onNodeWithText("Recent").performClick()
+            composeRule.onNodeWithText("Recently Used").performClick()
             composeRule.onNodeWithText("Word & Character Counter").assertIsDisplayed()
 
             composeRule.onNodeWithText("Favorites").performClick()

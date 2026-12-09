@@ -552,18 +552,39 @@ class JsonMinifierTool @Inject constructor() : ZeltonTool {
 
 class XmlFormatterTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.xmlFormat
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult =
+        executeWithFactories(request)
+
+    internal fun executeWithFactories(
+        request: ToolExecutionRequest,
+        documentBuilderFactoryProvider: () -> DocumentBuilderFactory = { DocumentBuilderFactory.newInstance() },
+        transformerFactoryProvider: () -> TransformerFactory = { TransformerFactory.newInstance() }
+    ): ToolExecutionResult {
         val raw = request.textInput.removePrefix("\uFEFF").trim()
         if (raw.isEmpty()) return ToolExecutionResult.Error("XML input is empty", 1, 1)
         if (raw.length > 5_000_000) {
             return ToolExecutionResult.Error("XML input exceeds maximum supported size (5 MB)", 1, 1)
         }
         return try {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            val factory = documentBuilderFactoryProvider()
+            val disallowDoctypeSupported = runCatching {
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            }.isSuccess
+            runCatching { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+            runCatching { factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+            factory.isExpandEntityReferences = false
+            runCatching { factory.isXIncludeAware = false }
+
+            if (!disallowDoctypeSupported && containsXmlDoctypeOrEntity(raw)) {
+                return ToolExecutionResult.Error("DOCTYPE declarations are not allowed for security", 1, 1)
             }
+
             val builder = factory.newDocumentBuilder().apply {
+                setEntityResolver { _, _ -> InputSource(StringReader("")) }
                 setErrorHandler(object : ErrorHandler {
                     override fun warning(exception: SAXParseException) {}
                     override fun error(exception: SAXParseException) { throw exception }
@@ -571,15 +592,19 @@ class XmlFormatterTool @Inject constructor() : ZeltonTool {
                 })
             }
             val doc = builder.parse(InputSource(StringReader(raw)))
-            val tfFactory = TransformerFactory.newInstance().apply {
+            val tfFactory = transformerFactoryProvider().apply {
                 runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalStylesheet", "") }
             }
             val tf = tfFactory.newTransformer()
             val mode = request.optionString("mode", "Pretty")
             if (mode == "Pretty") {
                 val indent = request.optionInt("indent", 2)
                 tf.setOutputProperty(OutputKeys.INDENT, "yes")
-                tf.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", indent.toString())
+                runCatching {
+                    tf.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", indent.toString())
+                }
             } else {
                 tf.setOutputProperty(OutputKeys.INDENT, "no")
             }
@@ -599,6 +624,40 @@ class XmlFormatterTool @Inject constructor() : ZeltonTool {
             ToolExecutionResult.Error(e.message ?: "Invalid XML")
         }
     }
+}
+
+internal fun containsXmlDoctypeOrEntity(xml: String): Boolean {
+    var i = 0
+    val n = xml.length
+    while (i < n) {
+        when {
+            xml.startsWith("<!--", i) -> {
+                val end = xml.indexOf("-->", i + 4)
+                if (end == -1) return false
+                i = end + 3
+            }
+            xml.startsWith("<![CDATA[", i) -> {
+                val end = xml.indexOf("]]>", i + 9)
+                if (end == -1) return false
+                i = end + 3
+            }
+            xml.startsWith("<?", i) -> {
+                val end = xml.indexOf("?>", i + 2)
+                if (end == -1) return false
+                i = end + 2
+            }
+            xml[i] == '<' && i + 1 < n && xml[i + 1] == '!' -> {
+                val isDoctype = xml.regionMatches(i, "<!DOCTYPE", 0, 9, ignoreCase = true) &&
+                    (i + 9 == n || !xml[i + 9].isLetterOrDigit())
+                val isEntity = xml.regionMatches(i, "<!ENTITY", 0, 8, ignoreCase = true) &&
+                    (i + 8 == n || !xml[i + 8].isLetterOrDigit())
+                if (isDoctype || isEntity) return true
+                i++
+            }
+            else -> i++
+        }
+    }
+    return false
 }
 
 class YamlFormatterTool @Inject constructor() : ZeltonTool {

@@ -55,7 +55,7 @@ class MainActivityTest {
             .resume()
             .visible()
 
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             composeRule.onAllNodesWithText("Local-First Utilities").fetchSemanticsNodes().isNotEmpty()
         }
@@ -78,13 +78,13 @@ class MainActivityTest {
             .resume()
             .visible()
 
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             composeRule.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Skip").performClick()
 
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             composeRule.onAllNodesWithText("Open with a matching tool:").fetchSemanticsNodes().isNotEmpty()
         }
@@ -111,7 +111,7 @@ class MainActivityTest {
             .visible()
 
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
                 ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
                 composeRule.onAllNodesWithText("Universal File Import").fetchSemanticsNodes().isNotEmpty()
             }

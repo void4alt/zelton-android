@@ -1,12 +1,15 @@
 package com.zelton.app
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +18,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.zelton.designsystem.theme.ZeltonTheme
+import com.zelton.designsystem.theme.ZeltonThemeMode
 import com.zelton.domain.model.ThemeMode
 import com.zelton.domain.repository.PreferencesRepository
 import com.zelton.domain.repository.UserPreferences
@@ -36,7 +40,10 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         splashScreen.setKeepOnScreenCondition { !prefsLoaded }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         incomingFileUri = if (savedInstanceState == null) {
             extractIncomingUri(intent)
         } else {
@@ -50,12 +57,32 @@ class MainActivity : ComponentActivity() {
             val prefs = prefsState
             if (prefs == null) return@setContent
             prefsLoaded = true
-            val darkTheme = when (prefs.themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+
+            val zeltonThemeMode = when (prefs.themeMode) {
+                ThemeMode.DARK -> ZeltonThemeMode.DARK
+                ThemeMode.LIGHT -> ZeltonThemeMode.LIGHT
+                ThemeMode.SYSTEM -> ZeltonThemeMode.SYSTEM
             }
-            ZeltonTheme(darkTheme = darkTheme) {
+            val systemDark = isSystemInDarkTheme()
+            val useDarkSystemIcons = when (prefs.themeMode) {
+                ThemeMode.DARK -> false
+                ThemeMode.LIGHT -> true
+                ThemeMode.SYSTEM -> !systemDark
+            }
+
+            SideEffect {
+                val barStyle = if (useDarkSystemIcons) {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
+
+            ZeltonTheme(themeMode = zeltonThemeMode) {
                 ZeltonNavHost(
                     showOnboarding = !prefs.onboardingCompleted,
                     onCompleteOnboarding = {
