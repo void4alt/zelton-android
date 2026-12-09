@@ -28,11 +28,9 @@ fun BrandMark(size: Dp = 40.dp) {
             .border(1.5.dp, DeepEspresso.copy(alpha = 0.35f), shape),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            "Z",
-            color = DeepEspresso,
-            fontFamily = PressStartFamily,
-            fontSize = (size.value * 0.38f).sp
+        BeeMascot(
+            state = BeeState.IDLE,
+            modifier = Modifier.size(size * 0.70f)
         )
     }
 }

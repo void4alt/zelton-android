@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -31,12 +32,23 @@ fun HoneyGradientCard(modifier: Modifier = Modifier, content: @Composable BoxSco
     val shape = RoundedCornerShape(26.dp)
     Box(
         modifier = modifier
-            .shadow(6.dp, shape, clip = false, ambientColor = Caramel.copy(alpha = 0.45f), spotColor = Caramel.copy(alpha = 0.45f))
+            .shadow(5.dp, shape, clip = false, ambientColor = DeepEspresso.copy(alpha = 0.28f), spotColor = Caramel.copy(alpha = 0.32f))
             .clip(shape)
-            .background(HoneyBrush)
-            .border(2.dp, DeepEspresso.copy(alpha = 0.22f), shape),
-        content = content
-    )
+            .background(HeroBrush)
+            .border(1.5.dp, DeepEspresso.copy(alpha = 0.32f), shape)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                        endY = 150f
+                    )
+                )
+        )
+        content()
+    }
 }
 
 @Composable

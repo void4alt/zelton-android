@@ -114,7 +114,7 @@ fun ZeltonBackground(content: @Composable () -> Unit) {
                 .height(360.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(HoneyYellow.copy(alpha = 0.20f), Color.Transparent)
+                        listOf(HoneyYellow.copy(alpha = 0.14f), Color.Transparent)
                     )
                 )
         )
@@ -122,7 +122,18 @@ fun ZeltonBackground(content: @Composable () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(360.dp),
-            alpha = 0.06f
+            alpha = 0.045f
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(320.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Caramel.copy(alpha = 0.10f), Color.Transparent)
+                    )
+                )
         )
         PollenField(
             modifier = Modifier

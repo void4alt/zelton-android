@@ -1,33 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M34,38 L74,38 L50,70 L74,70"
-        android:strokeWidth="9"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="34" android:startY="38"
-                android:endX="74" android:endY="70"
-                android:type="linear">
-                <item android:color="#A78BFA" android:offset="0" />
-                <item android:color="#60A5FA" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M50,38 L74,38" android:strokeWidth="9" android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="50" android:startY="38"
-                android:endX="74" android:endY="38"
-                android:type="linear">
-                <item android:color="#A78BFA" android:offset="0" />
-                <item android:color="#60A5FA" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <path
+        android:fillColor="#3A2410"
+        android:pathData="M44,26h20v2h-20z M42,28h24v12h-24z M44,40h20v2h-20z M46,42h16v2h-16z M48,44h12v2h-12z M46,32h2v4h-2z M50,32h2v4h-2z M48,46h2v2h-2z M54,46h2v2h-2z M60,46h2v2h-2z M36,20h12v2h-12z M34,22h14v2h-14z M32,24h16v6h-16z M34,30h12v2h-12z M54,24h2v2h-2z M56,22h2v2h-2z M58,20h2v2h-2z M60,18h2v2h-2z M62,16h2v2h-2z M58,24h2v2h-2z M60,22h2v2h-2z M62,20h2v2h-2z M64,18h2v2h-2z M66,16h2v2h-2z" />
+    <path
+        android:fillColor="#FFC13D"
+        android:pathData="M44,28h20v12h-20z" />
+    <path
+        android:fillColor="#6B3A12"
+        android:pathData="M54,28h2v12h-2z M60,28h2v12h-2z" />
+    <path
+        android:fillColor="#FFF7EA"
+        android:pathData="M36,22h8v2h-8z M34,24h12v4h-12z M36,28h8v2h-8z" />
+    <path
+        android:fillColor="#EBD8B4"
+        android:pathData="M38,26h4v2h-4z" />
+    <path
+        android:fillColor="#FFF6E4"
+        android:pathData="M22,38h2v2h-2z M24,36h2v2h-2z M26,34h2v2h-2z M28,32h2v2h-2z M30,32h2v2h-2z M70,26h6v2h-6z M72,24h2v6h-2z M26,64h1.65v1.65h-1.65z M27.6,64h1.65v1.65h-1.65z M29.2,64h1.65v1.65h-1.65z M30.8,64h1.65v1.65h-1.65z M32.4,64h1.65v1.65h-1.65z M32.4,65.6h1.65v1.65h-1.65z M30.8,67.2h1.65v1.65h-1.65z M29.2,68.8h1.65v1.65h-1.65z M27.6,70.4h1.65v1.65h-1.65z M26,72h1.65v1.65h-1.65z M26,73.6h1.65v1.65h-1.65z M27.6,73.6h1.65v1.65h-1.65z M29.2,73.6h1.65v1.65h-1.65z M30.8,73.6h1.65v1.65h-1.65z M32.4,73.6h1.65v1.65h-1.65z M35.6,64h1.65v1.65h-1.65z M37.2,64h1.65v1.65h-1.65z M38.8,64h1.65v1.65h-1.65z M40.4,64h1.65v1.65h-1.65z M42,64h1.65v1.65h-1.65z M35.6,65.6h1.65v1.65h-1.65z M35.6,67.2h1.65v1.65h-1.65z M35.6,68.8h1.65v1.65h-1.65z M37.2,68.8h1.65v1.65h-1.65z M38.8,68.8h1.65v1.65h-1.65z M40.4,68.8h1.65v1.65h-1.65z M35.6,70.4h1.65v1.65h-1.65z M35.6,72h1.65v1.65h-1.65z M35.6,73.6h1.65v1.65h-1.65z M37.2,73.6h1.65v1.65h-1.65z M38.8,73.6h1.65v1.65h-1.65z M40.4,73.6h1.65v1.65h-1.65z M42,73.6h1.65v1.65h-1.65z M45.2,64h1.65v1.65h-1.65z M45.2,65.6h1.65v1.65h-1.65z M45.2,67.2h1.65v1.65h-1.65z M45.2,68.8h1.65v1.65h-1.65z M45.2,70.4h1.65v1.65h-1.65z M45.2,72h1.65v1.65h-1.65z M45.2,73.6h1.65v1.65h-1.65z M46.8,73.6h1.65v1.65h-1.65z M48.4,73.6h1.65v1.65h-1.65z M50,73.6h1.65v1.65h-1.65z M51.6,73.6h1.65v1.65h-1.65z M54.8,64h1.65v1.65h-1.65z M56.4,64h1.65v1.65h-1.65z M58,64h1.65v1.65h-1.65z M59.6,64h1.65v1.65h-1.65z M61.2,64h1.65v1.65h-1.65z M58,65.6h1.65v1.65h-1.65z M58,67.2h1.65v1.65h-1.65z M58,68.8h1.65v1.65h-1.65z M58,70.4h1.65v1.65h-1.65z M58,72h1.65v1.65h-1.65z M58,73.6h1.65v1.65h-1.65z M66,64h1.65v1.65h-1.65z M67.6,64h1.65v1.65h-1.65z M69.2,64h1.65v1.65h-1.65z M64.4,65.6h1.65v1.65h-1.65z M70.8,65.6h1.65v1.65h-1.65z M64.4,67.2h1.65v1.65h-1.65z M70.8,67.2h1.65v1.65h-1.65z M64.4,68.8h1.65v1.65h-1.65z M70.8,68.8h1.65v1.65h-1.65z M64.4,70.4h1.65v1.65h-1.65z M70.8,70.4h1.65v1.65h-1.65z M64.4,72h1.65v1.65h-1.65z M70.8,72h1.65v1.65h-1.65z M66,73.6h1.65v1.65h-1.65z M67.6,73.6h1.65v1.65h-1.65z M69.2,73.6h1.65v1.65h-1.65z M74,64h1.65v1.65h-1.65z M80.4,64h1.65v1.65h-1.65z M74,65.6h1.65v1.65h-1.65z M75.6,65.6h1.65v1.65h-1.65z M80.4,65.6h1.65v1.65h-1.65z M74,67.2h1.65v1.65h-1.65z M77.2,67.2h1.65v1.65h-1.65z M80.4,67.2h1.65v1.65h-1.65z M74,68.8h1.65v1.65h-1.65z M78.8,68.8h1.65v1.65h-1.65z M80.4,68.8h1.65v1.65h-1.65z M74,70.4h1.65v1.65h-1.65z M80.4,70.4h1.65v1.65h-1.65z M74,72h1.65v1.65h-1.65z M80.4,72h1.65v1.65h-1.65z M74,73.6h1.65v1.65h-1.65z M80.4,73.6h1.65v1.65h-1.65z" />
+    <path
+        android:fillColor="#FFB72E"
+        android:pathData="M26,76.5h56v2h-56z M50,78.5h8v2h-8z" />
 </vector>

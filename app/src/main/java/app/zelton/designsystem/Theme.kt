@@ -66,6 +66,13 @@ val ChocolateBrush = Brush.verticalGradient(
 val HoneyGlow = Brush.radialGradient(
     listOf(HoneyYellow.copy(alpha = 0.30f), Color.Transparent)
 )
+val HeroBrush = Brush.linearGradient(
+    listOf(
+        Color(0xFFFFF0B8),
+        Color(0xFFFFCB4D),
+        Color(0xFFF0A227)
+    )
+)
 
 /* ------------------------------------------------------------------ *
  *  Pixel type
