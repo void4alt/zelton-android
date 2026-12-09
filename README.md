@@ -1,4 +1,10 @@
-# Zelton
+<p align="center">
+  <img src="docs/branding/icon-512.png" width="140" alt="Zelton — pixel bee logo" />
+</p>
+
+<h1 align="center">Zelton</h1>
+
+<p align="center"><strong>Pixel Honey Studio — a powerful toolbox inside a little pixel honey garden.</strong></p>
 
 Zelton is a local-first Android utility platform: 108 working tools for images, PDFs, developer tasks, text, data, media and everyday calculations — in one native app. Every file is processed on-device. No account, no sign-up, no upload.
 
@@ -9,14 +15,18 @@ Built from scratch with Kotlin and Jetpack Compose. Functionally inspired by the
 - 108 implemented tools across 8 categories (see [docs/TOOL_CATALOGUE.md](docs/TOOL_CATALOGUE.md)).
 - Local-first: image/PDF/audio/video/text processing happens on the device.
 - Searchable catalogue with favorites, recents, local history and recent exports.
-- Dark-first Material 3 design with a violet/blue identity, light mode and onboarding.
+- Pixel Honey design system: honey and caramel gradients, cream surfaces, Silkscreen + Press Start 2P pixel typography, light and dark themes, an animated pixel bee mascot and a hand-drawn pixel garden.
 - Storage Access Framework import/export, Android Sharesheet integration.
 - Background cache cleanup via WorkManager; sampled bitmap decoding for mid-range devices.
 - Unit tests for the shared engines (JSON, CSV, text, diff, encoding, hashing, JWT, regex, timestamps, colors, units, temperature, percentages, age/date math, calculator, randomness, WAV, GIF).
 
 ## Screenshots
 
-Screenshots are generated from a device/emulator run; see [screenshots/README.md](screenshots/README.md). The UI is Compose-only, so any screenshot reflects the actual app, not a mockup.
+Real device captures, not mockups:
+
+| Home | Explore |
+| --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Explore](docs/screenshots/explore.png) |
 
 ## Tool categories
 
@@ -68,7 +78,7 @@ CI runs the same checks on every push and pull request (.github/workflows/androi
 
 ## Installation
 
-Install the debug APK from the CI artifact or a local build. The app has no backend and no account system; installing is enough.
+Download the latest APK from [Releases](https://github.com/void4alt/zelton-android/releases/latest), or build locally. The app has no backend and no account system; installing is enough.
 
 ## Offline capabilities
 
