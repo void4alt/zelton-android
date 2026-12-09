@@ -169,3 +169,71 @@ fun HoneyMeadow(modifier: Modifier = Modifier, alpha: Float = 0.9f) {
         block(8, 1, GoldenAmber.copy(alpha = alpha * 0.4f))
     }
 }
+
+@Composable
+fun GardenFooter(modifier: Modifier = Modifier, seed: Int = 9) {
+    Canvas(modifier) {
+        val u = size.height / 20f
+        fun rect(x: Float, y: Float, w: Float, h: Float, color: Color) {
+            drawRect(
+                color = color,
+                topLeft = Offset(x * u, y * u),
+                size = Size(w * u, h * u)
+            )
+        }
+        val widthUnits = size.width / u
+
+        rect(0f, 13f, widthUnits, 7f, Color(0xFF8FB554))
+        rect(0f, 11f, widthUnits, 3f, Color(0xFFA6C766))
+
+        val random = Random(seed)
+        var blade = 0f
+        while (blade < widthUnits) {
+            val bladeHeight = 1f + random.nextFloat() * 2f
+            rect(blade, 11f - bladeHeight, 1f, bladeHeight, Color(0xFFB7D478))
+            blade += 1.5f + random.nextFloat() * 2.5f
+        }
+
+        val fence = Color(0xFFC08A4C)
+        val fenceShade = Color(0xFF9A6B36)
+        val fenceStart = widthUnits * 0.42f
+        val fenceEnd = widthUnits * 0.92f
+        var post = fenceStart
+        while (post < fenceEnd) {
+            rect(post, 4f, 1.4f, 9f, fence)
+            rect(post + 1.4f, 4f, 0.5f, 9f, fenceShade)
+            post += 7f
+        }
+        rect(fenceStart, 5.2f, fenceEnd - fenceStart, 1.2f, fence)
+        rect(fenceStart, 8.2f, fenceEnd - fenceStart, 1.2f, fenceShade)
+
+        fun flower(centerX: Float, petal: Color, heart: Color) {
+            rect(centerX, 8f, 0.8f, 5f, Color(0xFF6F9A44))
+            rect(centerX - 1.2f, 7.2f, 3.2f, 1f, petal)
+            rect(centerX - 0.4f, 6.4f, 1.6f, 2.6f, petal)
+            rect(centerX - 0.4f, 7.2f, 1.6f, 1f, heart)
+        }
+
+        flower(widthUnits * 0.08f, HoneyYellow, Caramel)
+        flower(widthUnits * 0.19f, Cream, GoldenAmber)
+        flower(widthUnits * 0.30f, HoneyYellow, Caramel)
+        flower(widthUnits * 0.65f, Cream, GoldenAmber)
+        flower(widthUnits * 0.79f, HoneyYellow, Caramel)
+        flower(widthUnits * 0.94f, Cream, GoldenAmber)
+
+        fun mushroom(centerX: Float) {
+            rect(centerX - 1.2f, 11.1f, 2.4f, 1.1f, Color(0xFFD1604C))
+            rect(centerX - 0.6f, 12.2f, 1.2f, 1.4f, Cream)
+            rect(centerX - 0.8f, 11.3f, 0.5f, 0.5f, Cream)
+            rect(centerX + 0.4f, 11.4f, 0.5f, 0.5f, Cream)
+        }
+        mushroom(widthUnits * 0.245f)
+        mushroom(widthUnits * 0.72f)
+
+        val sparkles = listOf(widthUnits * 0.37f to 3f, widthUnits * 0.58f to 2f, widthUnits * 0.87f to 3.4f)
+        sparkles.forEach { (sx, sy) ->
+            rect(sx, sy, 0.7f, 0.7f, GoldenAmber.copy(alpha = 0.8f))
+            rect(sx - 0.5f, sy + 0.5f, 0.7f, 0.7f, HoneyYellow.copy(alpha = 0.6f))
+        }
+    }
+}

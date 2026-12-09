@@ -1,6 +1,9 @@
 package app.zelton.feature
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
@@ -32,6 +35,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.zelton.designsystem.Caramel
+import app.zelton.designsystem.DeepEspresso
+import app.zelton.designsystem.GardenFooter
+import app.zelton.designsystem.HoneyYellow
 import app.zelton.designsystem.LocalSnackbarHost
 import app.zelton.designsystem.ZeltonBackground
 import app.zelton.designsystem.ZeltonTheme
@@ -72,7 +79,14 @@ fun ZeltonRoot(viewModel: RootViewModel = hiltViewModel()) {
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (showBar) {
-                        ZeltonBottomBar(navController, currentRoute)
+                        Column {
+                            GardenFooter(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            )
+                            ZeltonBottomBar(navController, currentRoute)
+                        }
                     }
                 }
             ) { padding ->
@@ -93,7 +107,10 @@ fun ZeltonRoot(viewModel: RootViewModel = hiltViewModel()) {
                         composable(Routes.HOME) {
                             HomeScreen(
                                 onOpenTool = { navController.navigate(Routes.tool(it)) },
-                                onExplore = { q, category -> navController.navigate(Routes.explore(q, category)) }
+                                onExplore = { q, category -> navController.navigate(Routes.explore(q, category)) },
+                                onOpenLibrary = {
+                                    navController.navigate(Routes.LIBRARY) { launchSingleTop = true }
+                                }
                             )
                         }
                         composable(
@@ -158,9 +175,9 @@ private fun ZeltonBottomBar(navController: NavHostController, currentRoute: Stri
                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                 label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = DeepEspresso,
+                    selectedTextColor = Caramel,
+                    indicatorColor = HoneyYellow.copy(alpha = 0.30f),
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )

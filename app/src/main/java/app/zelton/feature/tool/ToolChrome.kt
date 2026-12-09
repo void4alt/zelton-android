@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.zelton.designsystem.GardenFooter
 import app.zelton.designsystem.GradientButton
 import app.zelton.designsystem.LocalSnackbarHost
 import app.zelton.designsystem.OfflinePill
@@ -192,6 +193,11 @@ fun ToolPage(
             content()
             Spacer(Modifier.height(32.dp))
         }
+        GardenFooter(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+        )
     }
 }
 

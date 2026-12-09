@@ -250,7 +250,12 @@ fun ToolCard(spec: ToolSpec, isFavorite: Boolean, onClick: () -> Unit, onToggleF
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text(spec.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                spec.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 spec.description,

@@ -27,8 +27,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +93,7 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     onOpenTool: (String) -> Unit,
     onExplore: (String, String) -> Unit,
+    onOpenLibrary: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -240,18 +244,18 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "POCKET-SIZED TOOLS,\nFRESH FROM THE HIVE.",
+                            "Tools, fresh\nfrom the hive.",
                             style = TextStyle(
                                 fontFamily = SilkscreenFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                lineHeight = 25.sp
+                                fontSize = 21.sp,
+                                lineHeight = 27.sp
                             ),
                             color = DeepEspresso
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            ToolRegistry.count.toString() + " local utilities for images, PDFs, code, data and everyday maths.",
+                            "Everything you need, gathered in one little toolbox.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepEspresso.copy(alpha = 0.78f)
                         )
@@ -302,44 +306,17 @@ fun HomeScreen(
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ZCard(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(HoneyBrush),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = DeepEspresso, modifier = Modifier.size(19.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Import a file", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Match tools to any file",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                QuickActionTile("Upload File", Icons.Rounded.FileUpload, Modifier.weight(1f)) {
+                    picker.launch(arrayOf("*/*"))
                 }
-                ZCard(onClick = { onOpenTool("calculator") }, modifier = Modifier.width(118.dp)) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(HoneyBrush),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Calculate, contentDescription = null, tint = DeepEspresso, modifier = Modifier.size(19.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text("Calc", style = MaterialTheme.typography.titleSmall)
-                    }
+                QuickActionTile("All Tools", Icons.Rounded.GridView, Modifier.weight(1f)) {
+                    onExplore("", "")
+                }
+                QuickActionTile("Favourites", Icons.Rounded.Star, Modifier.weight(1f)) {
+                    onExplore("", "FAVORITES")
+                }
+                QuickActionTile("Recent", Icons.Rounded.History, Modifier.weight(1f)) {
+                    onOpenLibrary()
                 }
             }
             Row(
@@ -529,6 +506,43 @@ fun HomeScreen(
                     onExplore("", "")
                 }) { Text("Browse all tools") }
             }
+        )
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(HoneyBrush)
+                .border(1.dp, DeepEspresso.copy(alpha = 0.22f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = DeepEspresso, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
