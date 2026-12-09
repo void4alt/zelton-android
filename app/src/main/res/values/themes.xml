@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Zelton" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B0C10</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.Zelton.Main</item>
+    </style>
+
+    <style name="Theme.Zelton.Main" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B0C10</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
