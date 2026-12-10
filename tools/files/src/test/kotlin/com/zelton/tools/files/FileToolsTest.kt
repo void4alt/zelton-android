@@ -85,7 +85,11 @@ class FileToolsTest {
             assertFalse(escapedTarget.exists())
             extracted.files.forEach { gf ->
                 assertEquals(saf.outputExportDir().canonicalPath, File(gf.filePath).parentFile?.canonicalPath)
+                assertEquals("text/plain", gf.mimeType)
             }
+            assertTrue(extracted.files.any { it.relativePath == "sub/a/dup.txt" })
+            assertTrue(extracted.files.any { it.relativePath == "sub/b/dup.txt" })
+            assertTrue(extracted.files.any { it.relativePath == "evil.txt" })
             assertEquals(
                 setOf("safe payload 1", "dup A", "dup B"),
                 extracted.files.map { File(it.filePath).readText() }.toSet()

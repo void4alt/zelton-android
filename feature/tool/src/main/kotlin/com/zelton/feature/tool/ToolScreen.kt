@@ -8,6 +8,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -148,6 +151,10 @@ fun ToolScreen(
             else "Secondary (km/lb/mph/GB)"
         )
     }
+    var inspectedFile by remember { mutableStateOf<GeneratedFile?>(null) }
+    var showBatchFolderDialog by rememberSaveable(def.id) { mutableStateOf(false) }
+    var pendingFolderFiles by remember(def.id) { mutableStateOf<List<GeneratedFile>>(emptyList()) }
+    var folderNameInput by rememberSaveable(def.id) { mutableStateOf("zelton_extracted") }
 
     var textFieldValue by remember(def.id) { mutableStateOf(TextFieldValue(state.textInput)) }
     LaunchedEffect(state.textInput) {
@@ -228,6 +235,12 @@ fun ToolScreen(
         viewModel.completePendingExport(targetUri?.toString())
     }
 
+    val openBatchFolderTree = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        viewModel.completePendingBatchFolderExport(treeUri?.toString())
+    }
+
     val launchShareIntent: (Intent, String) -> Unit = { intent, title ->
         runCatching {
             val chooser = Intent.createChooser(intent, title).apply {
@@ -242,6 +255,9 @@ fun ToolScreen(
     val handleReset = {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.reset()
+        inspectedFile = null
+        showBatchFolderDialog = false
+        pendingFolderFiles = emptyList()
         textFieldValue = TextFieldValue("")
         converterTargetKey = if (def.id == "util_temperature") {
             "Fahrenheit (°F)"
@@ -279,6 +295,23 @@ fun ToolScreen(
             launchShareIntent(intent, "Share ${file.displayName}")
         } else {
             showMessage("File is no longer available to share", true)
+        }
+    }
+
+    val handleSaveAllToNewFolder: (List<GeneratedFile>) -> Unit = { files ->
+        if (files.isNotEmpty()) {
+            val optionFolderName = state.options["folderName"]?.trim().orEmpty()
+            val firstInputBase = state.selectedFiles.firstOrNull()?.displayName
+                ?.substringBeforeLast('.')
+                ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                ?.takeIf { it.isNotBlank() }
+            folderNameInput = when {
+                optionFolderName.isNotBlank() && optionFolderName != "zelton_extracted" -> optionFolderName
+                firstInputBase != null && def.id == "files_zip" -> "${firstInputBase}_extracted"
+                else -> optionFolderName.ifBlank { "zelton_${def.id}" }
+            }
+            pendingFolderFiles = files
+            showBatchFolderDialog = true
         }
     }
 
@@ -384,7 +417,8 @@ fun ToolScreen(
                         onRunNow = viewModel::runNow,
                         onReset = handleReset,
                         onSaveFile = handleSaveFile,
-                        onShareFile = handleShareFile
+                        onShareFile = handleShareFile,
+                        onViewFile = { inspectedFile = it }
                     )
                 }
 
@@ -397,7 +431,8 @@ fun ToolScreen(
                         onMoveFile = viewModel::moveInputFile,
                         onRunNow = viewModel::runNow,
                         onSaveFile = handleSaveFile,
-                        onShareFile = handleShareFile
+                        onShareFile = handleShareFile,
+                        onViewFile = { inspectedFile = it }
                     )
                 }
 
@@ -470,11 +505,86 @@ fun ToolScreen(
                         onExportText = handleExportText,
                         onShareText = handleShareText,
                         onSaveFile = handleSaveFile,
-                        onShareFile = handleShareFile
+                        onShareFile = handleShareFile,
+                        onViewFile = { inspectedFile = it },
+                        onSaveAllToNewFolder = handleSaveAllToNewFolder
                     )
                 }
             }
         }
+    }
+
+    inspectedFile?.let { file ->
+        OutputFileViewerDialog(
+            file = file,
+            onDismiss = { inspectedFile = null },
+            onSave = {
+                inspectedFile = null
+                handleSaveFile(file)
+            },
+            onShare = { handleShareFile(file) }
+        )
+    }
+
+    if (showBatchFolderDialog && pendingFolderFiles.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showBatchFolderDialog = false },
+            containerColor = colors.surfaceElevated,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            shape = ZeltonTheme.shapes.dialog,
+            title = {
+                Text(
+                    text = if (def.id == "files_zip") "Extract to New Folder" else "Save All to New Folder",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
+                    Text(
+                        text = "Pick a parent directory next and Zelton will create this new folder and save ${pendingFolderFiles.size} file(s) inside it (preserving subfolders).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = folderNameInput,
+                        onValueChange = { folderNameInput = it },
+                        singleLine = true,
+                        label = { Text("New folder name") },
+                        shape = ZeltonTheme.shapes.input,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primaryAccent,
+                            unfocusedBorderColor = colors.border,
+                            cursorColor = colors.primaryAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                ZeltonPrimaryButton(
+                    text = "Choose Folder",
+                    onClick = {
+                        val files = pendingFolderFiles
+                        val targetFolder = folderNameInput.trim().ifBlank { "zelton_extracted" }
+                        showBatchFolderDialog = false
+                        pendingFolderFiles = emptyList()
+                        viewModel.prepareBatchFolderExport(files, targetFolder)
+                        openBatchFolderTree.launch(null)
+                    },
+                    leadingIcon = Icons.Rounded.CreateNewFolder
+                )
+            },
+            dismissButton = {
+                ZeltonTextButton(
+                    text = "Cancel",
+                    onClick = {
+                        showBatchFolderDialog = false
+                        pendingFolderFiles = emptyList()
+                    }
+                )
+            }
+        )
     }
 }
 
@@ -539,7 +649,9 @@ private fun LazyListScope.standardToolItems(
     onExportText: (ToolExecutionResult.TextOutput) -> Unit,
     onShareText: (ToolExecutionResult.TextOutput) -> Unit,
     onSaveFile: (GeneratedFile) -> Unit,
-    onShareFile: (GeneratedFile) -> Unit
+    onShareFile: (GeneratedFile) -> Unit,
+    onViewFile: (GeneratedFile) -> Unit,
+    onSaveAllToNewFolder: (List<GeneratedFile>) -> Unit
 ) {
     // Item 1: Input section
     if (def.inputType == ToolInputType.TEXT) {
@@ -1008,13 +1120,27 @@ private fun LazyListScope.standardToolItems(
                             color = colors.textPrimary
                         )
                     }
+                    if (res.files.size > 1 || (def.id == "files_zip" && state.options["operation"] == "extract" && res.files.isNotEmpty())) {
+                        Spacer(Modifier.height(ZeltonSpacing.md))
+                        ZeltonPrimaryButton(
+                            text = if (def.id == "files_zip") {
+                                "Extract to New Folder (${res.files.size})"
+                            } else {
+                                "Save All to New Folder (${res.files.size})"
+                            },
+                            onClick = { onSaveAllToNewFolder(res.files) },
+                            leadingIcon = Icons.Rounded.CreateNewFolder,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     if (res.files.size == 1) {
                         val file = res.files.first()
                         Spacer(Modifier.height(ZeltonSpacing.md))
                         StandardFileOutputItemBody(
                             file = file,
                             onSave = { onSaveFile(file) },
-                            onShare = { onShareFile(file) }
+                            onShare = { onShareFile(file) },
+                            onView = { onViewFile(file) }
                         )
                     }
                 }
@@ -1034,7 +1160,8 @@ private fun LazyListScope.standardToolItems(
                         StandardFileOutputItemBody(
                             file = file,
                             onSave = { onSaveFile(file) },
-                            onShare = { onShareFile(file) }
+                            onShare = { onShareFile(file) },
+                            onView = { onViewFile(file) }
                         )
                     }
                 }
@@ -1049,7 +1176,8 @@ private fun LazyListScope.standardToolItems(
 private fun StandardFileOutputItemBody(
     file: GeneratedFile,
     onSave: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onView: () -> Unit
 ) {
     val colors = ZeltonTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)) {
@@ -1064,6 +1192,7 @@ private fun StandardFileOutputItemBody(
                         .height(220.dp)
                         .clip(ZeltonTheme.shapes.input)
                         .background(colors.backgroundSecondary)
+                        .clickable(onClick = onView)
                 )
             }
             file.mimeType.startsWith("audio/") -> {
@@ -1073,13 +1202,17 @@ private fun StandardFileOutputItemBody(
                 VideoOutputPreviewCard(file = file)
             }
             file.mimeType == "application/pdf" -> {
-                PdfOutputPreviewCard(file = file)
+                PdfOutputPreviewCard(
+                    file = file,
+                    onClick = onView
+                )
             }
         }
         FileOutputActionRow(
             file = file,
             onSave = onSave,
-            onShare = onShare
+            onShare = onShare,
+            onView = onView
         )
     }
 }

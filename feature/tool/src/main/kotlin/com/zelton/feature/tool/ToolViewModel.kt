@@ -72,6 +72,8 @@ class ToolViewModel @Inject constructor(
     private var runJob: Job? = null
     private var pendingExportText: ToolExecutionResult.TextOutput? = null
     private var pendingExportFile: GeneratedFile? = null
+    private var pendingBatchFiles: List<GeneratedFile> = emptyList()
+    private var pendingBatchFolderName: String = "zelton_extracted"
 
     init {
         val def = registry.getDescriptor(toolId)
@@ -328,6 +330,13 @@ class ToolViewModel @Inject constructor(
         pendingExportText = null
     }
 
+    fun prepareBatchFolderExport(files: List<GeneratedFile>, folderName: String) {
+        pendingBatchFiles = files
+        pendingBatchFolderName = folderName.ifBlank { "zelton_extracted" }
+        pendingExportText = null
+        pendingExportFile = null
+    }
+
     fun completePendingExport(targetUriString: String?) {
         val textOut = pendingExportText
         val fileOut = pendingExportFile
@@ -336,6 +345,29 @@ class ToolViewModel @Inject constructor(
         if (targetUriString.isNullOrBlank()) return
         if (textOut != null) exportTextToUri(textOut.text, targetUriString)
         if (fileOut != null) exportFileToUri(fileOut, targetUriString)
+    }
+
+    fun completePendingBatchFolderExport(parentTreeUriString: String?) {
+        val files = pendingBatchFiles
+        val folderName = pendingBatchFolderName
+        pendingBatchFiles = emptyList()
+        if (parentTreeUriString.isNullOrBlank() || files.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Saving ${files.size} file(s) to \"$folderName\"...") }
+            runCatching {
+                withContext(dispatchers.io) {
+                    safFileHelper.saveFilesToNewFolder(parentTreeUriString, folderName, files)
+                }
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(statusMessage = "Saved ${res.savedCount} file(s) to \"${res.folderName}\"")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "Folder save failed: ${err.message}")
+                }
+            }
+        }
     }
 
     fun clearStatusMessage() {
@@ -437,6 +469,8 @@ class ToolViewModel @Inject constructor(
         runJob?.cancel()
         pendingExportText = null
         pendingExportFile = null
+        pendingBatchFiles = emptyList()
+        pendingBatchFolderName = "zelton_extracted"
         val defaults = _uiState.value.definition?.options?.associate { opt ->
             opt.key to when (opt) {
                 is ToolOption.SelectOption -> opt.defaultValue

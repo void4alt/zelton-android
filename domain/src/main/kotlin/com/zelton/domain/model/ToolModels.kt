@@ -105,7 +105,8 @@ data class GeneratedFile(
     val filePath: String,
     val displayName: String,
     val mimeType: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val relativePath: String? = null
 )
 
 data class ToolExecutionRequest(

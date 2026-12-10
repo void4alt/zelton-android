@@ -2,8 +2,10 @@ package com.zelton.core.io
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import com.zelton.domain.model.GeneratedFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,6 +21,11 @@ data class UriFileMetadata(
     val mimeType: String,
     val extension: String,
     val sizeBytes: Long
+)
+
+data class BatchFolderExportResult(
+    val folderName: String,
+    val savedCount: Int
 )
 
 @Singleton
@@ -141,6 +148,114 @@ class SafFileHelper @Inject constructor(
         }
     }
 
+    /**
+     * Creates a new subfolder under the user-chosen SAF directory tree and writes every generated file into it,
+     * preserving relative ZIP subdirectories where provided.
+     */
+    fun saveFilesToNewFolder(
+        parentTreeUriString: String,
+        requestedFolderName: String,
+        files: List<GeneratedFile>
+    ): BatchFolderExportResult {
+        require(files.isNotEmpty()) { "No files to save" }
+        val resolver = context.contentResolver
+        val treeUri = Uri.parse(parentTreeUriString)
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+
+        val safeBaseFolder = sanitizeSegment(requestedFolderName).ifBlank { "zelton_extracted" }
+        val existingRootNames = listChildNames(treeUri, rootDocId)
+        val finalFolderName = disambiguateName(safeBaseFolder, existingRootNames)
+        val newFolderUri = DocumentsContract.createDocument(
+            resolver,
+            rootDocUri,
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            finalFolderName
+        ) ?: throw IllegalStateException("Unable to create folder '$finalFolderName'")
+
+        val dirCache = HashMap<String, Uri>()
+        dirCache[""] = newFolderUri
+        var saved = 0
+
+        for (file in files) {
+            val source = File(file.filePath)
+            if (!source.exists() || !source.isFile) continue
+            val relSegments = file.relativePath
+                ?.replace('\\', '/')
+                ?.split('/')
+                ?.mapNotNull { seg -> sanitizeSegment(seg).takeIf { it.isNotBlank() && it != "." && it != ".." } }
+                .orEmpty()
+
+            var currentDirUri = newFolderUri
+            if (relSegments.size > 1) {
+                val pathBuilder = StringBuilder()
+                for (i in 0 until relSegments.lastIndex) {
+                    val seg = relSegments[i]
+                    if (pathBuilder.isNotEmpty()) pathBuilder.append('/')
+                    pathBuilder.append(seg)
+                    val key = pathBuilder.toString()
+                    currentDirUri = dirCache[key] ?: run {
+                        val created = DocumentsContract.createDocument(
+                            resolver,
+                            currentDirUri,
+                            DocumentsContract.Document.MIME_TYPE_DIR,
+                            seg
+                        ) ?: throw IllegalStateException("Unable to create subfolder '$seg'")
+                        dirCache[key] = created
+                        created
+                    }
+                }
+            }
+
+            val leafName = sanitizeSegment(relSegments.lastOrNull() ?: file.displayName).ifBlank { "file_$saved" }
+            val mime = file.mimeType.ifBlank { inferMimeType(leafName) }
+            val docUri = DocumentsContract.createDocument(resolver, currentDirUri, mime, leafName)
+                ?: throw IllegalStateException("Unable to create file '$leafName'")
+            val out = resolver.openOutputStream(docUri)
+                ?: throw IllegalStateException("Unable to write '$leafName'")
+            out.use { dest ->
+                source.inputStream().use { input -> input.copyTo(dest) }
+            }
+            saved++
+        }
+
+        return BatchFolderExportResult(folderName = finalFolderName, savedCount = saved)
+    }
+
+    private fun listChildNames(treeUri: Uri, parentDocId: String): Set<String> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val names = HashSet<String>()
+        runCatching {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (idx >= 0) {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(idx)?.let { names.add(it.lowercase(Locale.ROOT)) }
+                    }
+                }
+            }
+        }
+        return names
+    }
+
+    private fun disambiguateName(base: String, existingLower: Set<String>): String {
+        if (base.lowercase(Locale.ROOT) !in existingLower) return base
+        var idx = 1
+        while ("$base ($idx)".lowercase(Locale.ROOT) in existingLower) {
+            idx++
+        }
+        return "$base ($idx)"
+    }
+
+    private fun sanitizeSegment(segment: String): String =
+        segment.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim()
+
     fun cacheUsageBytes(): Long {
         val work = dirSize(workspaceTempDir())
         val exports = dirSize(outputExportDir())
@@ -183,6 +298,35 @@ class SafFileHelper @Inject constructor(
     }
 
     companion object {
+        fun inferMimeType(fileName: String): String {
+            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return when (ext) {
+                "json" -> "application/json"
+                "csv" -> "text/csv"
+                "xml" -> "text/xml"
+                "html", "htm" -> "text/html"
+                "css" -> "text/css"
+                "js", "mjs" -> "application/javascript"
+                "md", "markdown" -> "text/markdown"
+                "yaml", "yml" -> "text/yaml"
+                "sql" -> "application/sql"
+                "txt", "log", "ini", "cfg", "conf", "kt", "java", "py", "sh" -> "text/plain"
+                "png" -> "image/png"
+                "jpg", "jpeg" -> "image/jpeg"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                "bmp" -> "image/bmp"
+                "pdf" -> "application/pdf"
+                "zip" -> "application/zip"
+                "mp3" -> "audio/mpeg"
+                "wav" -> "audio/wav"
+                "m4a", "aac" -> "audio/mp4"
+                "mp4" -> "video/mp4"
+                "webm" -> "video/webm"
+                else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            }
+        }
+
         fun formatBytes(bytes: Long): String {
             if (bytes < 0) return "Unknown"
             if (bytes < 1024) return "$bytes B"

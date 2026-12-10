@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -129,7 +130,8 @@ internal fun LazyListScope.imageCompressToolItems(
     onRunNow: () -> Unit,
     onReset: () -> Unit,
     onSaveFile: (GeneratedFile) -> Unit,
-    onShareFile: (GeneratedFile) -> Unit
+    onShareFile: (GeneratedFile) -> Unit,
+    onViewFile: (GeneratedFile) -> Unit
 ) {
     // Item 1: Prominent drop/pick area + visual preview
     item(key = "image_compress_input") {
@@ -374,6 +376,7 @@ internal fun LazyListScope.imageCompressToolItems(
                         result = res,
                         onSave = { onSaveFile(outFile) },
                         onShare = { onShareFile(outFile) },
+                        onView = { onViewFile(outFile) },
                         onReset = onReset
                     )
                 }
@@ -391,6 +394,7 @@ private fun ImageCompressComparisonCard(
     result: ToolExecutionResult.FileOutput,
     onSave: () -> Unit,
     onShare: () -> Unit,
+    onView: () -> Unit,
     onReset: () -> Unit
 ) {
     val colors = ZeltonTheme.colors
@@ -492,6 +496,7 @@ private fun ImageCompressComparisonCard(
                 .height(220.dp)
                 .clip(ZeltonTheme.shapes.input)
                 .background(colors.backgroundSecondary)
+                .clickable(onClick = onView)
         )
 
         if (result.stats.isNotEmpty()) {
@@ -503,8 +508,18 @@ private fun ImageCompressComparisonCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            ZeltonSecondaryButton(
+                text = "View",
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onView()
+                },
+                leadingIcon = Icons.Rounded.Visibility,
+                modifier = Modifier.weight(1f)
+            )
             ZeltonOutlinedButton(
                 text = "Save",
                 onClick = {
@@ -514,24 +529,27 @@ private fun ImageCompressComparisonCard(
                 leadingIcon = Icons.Rounded.Download,
                 modifier = Modifier.weight(1f)
             )
-            ZeltonSecondaryButton(
-                text = "Share",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onShare()
-                },
-                leadingIcon = Icons.Rounded.Share,
-                modifier = Modifier.weight(1f)
-            )
-            ZeltonTextButton(
-                text = "Reset",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onReset()
-                },
-                leadingIcon = Icons.Rounded.Refresh
-            )
+            IconButton(onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onShare()
+            }) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share ${outputFile.displayName}",
+                    tint = colors.primaryAccent
+                )
+            }
         }
+        Spacer(Modifier.height(ZeltonSpacing.xs))
+        ZeltonTextButton(
+            text = "Reset",
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onReset()
+            },
+            leadingIcon = Icons.Rounded.Refresh,
+            modifier = Modifier.align(Alignment.End)
+        )
     }
 }
 
@@ -543,7 +561,8 @@ internal fun LazyListScope.pdfMergeToolItems(
     onMoveFile: (Int, Int) -> Unit,
     onRunNow: () -> Unit,
     onSaveFile: (GeneratedFile) -> Unit,
-    onShareFile: (GeneratedFile) -> Unit
+    onShareFile: (GeneratedFile) -> Unit,
+    onViewFile: (GeneratedFile) -> Unit
 ) {
     // Item 1: Multi-file ZeltonFilePicker with page count & size metadata
     item(key = "pdf_merge_picker") {
@@ -700,11 +719,15 @@ internal fun LazyListScope.pdfMergeToolItems(
                     Spacer(Modifier.height(ZeltonSpacing.md))
                     Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)) {
                         res.files.forEach { file ->
-                            PdfOutputPreviewCard(file = file)
+                            PdfOutputPreviewCard(
+                                file = file,
+                                onClick = { onViewFile(file) }
+                            )
                             FileOutputActionRow(
                                 file = file,
                                 onSave = { onSaveFile(file) },
-                                onShare = { onShareFile(file) }
+                                onShare = { onShareFile(file) },
+                                onView = { onViewFile(file) }
                             )
                         }
                     }

@@ -39,7 +39,8 @@ object FileDescriptors {
         popularRank = 7,
         supportedExtensions = listOf("zip"),
         options = listOf(
-            ToolOption.SelectOption("mode", "Action", listOf("Create ZIP", "Extract ZIP"), "Create ZIP")
+            ToolOption.SelectOption("mode", "Action", listOf("Create ZIP", "Extract ZIP"), "Create ZIP"),
+            ToolOption.TextOption("folderName", "New Folder Name (on folder export)", "zelton_extracted", "zelton_extracted")
         ),
         actionLabel = "Run ZIP Tool"
     )
@@ -89,8 +90,12 @@ class ZipArchiveTool @Inject constructor(private val saf: SafFileHelper) : Zelto
                                     throw IllegalArgumentException("ZIP exceeds maximum entry limit ($MAX_ZIP_ENTRIES)")
                                 }
                                 // Guard against zip slip traversal and duplicate filenames
-                                val rawName = entry.name.replace('\\', '/')
-                                val baseName = File(rawName).name.ifBlank { "entry_$entryCount" }
+                                val normalizedEntry = entry.name
+                                    .replace('\\', '/')
+                                    .split('/')
+                                    .filter { seg -> seg.isNotBlank() && seg != "." && seg != ".." }
+                                    .joinToString("/")
+                                val baseName = File(normalizedEntry).name.ifBlank { "entry_$entryCount" }
                                 var uniqueName = baseName
                                 var dupIdx = 1
                                 while (!usedNames.add(uniqueName)) {
@@ -120,7 +125,13 @@ class ZipArchiveTool @Inject constructor(private val saf: SafFileHelper) : Zelto
                                     }
                                 }
                                 extracted.add(
-                                    GeneratedFile(out.absolutePath, out.name, "application/octet-stream", out.length())
+                                    GeneratedFile(
+                                        filePath = out.absolutePath,
+                                        displayName = normalizedEntry.ifBlank { uniqueName },
+                                        mimeType = SafFileHelper.inferMimeType(baseName),
+                                        sizeBytes = out.length(),
+                                        relativePath = normalizedEntry.ifBlank { uniqueName }
+                                    )
                                 )
                             }
                             zis.closeEntry()

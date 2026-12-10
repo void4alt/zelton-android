@@ -13,6 +13,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +62,7 @@ import com.zelton.core.io.SafFileHelper
 import com.zelton.designsystem.components.ZeltonCard
 import com.zelton.designsystem.components.ZeltonCategoryIcon
 import com.zelton.designsystem.components.ZeltonOutlinedButton
+import com.zelton.designsystem.components.ZeltonSecondaryButton
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.designsystem.typography.ZeltonMonoStyle
@@ -291,20 +294,21 @@ internal fun FileOutputActionRow(
     file: GeneratedFile,
     onSave: () -> Unit,
     onShare: () -> Unit,
+    onView: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = ZeltonTheme.colors
     val haptics = LocalHapticFeedback.current
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = file.displayName,
+                text = file.relativePath?.takeIf { it.isNotBlank() } ?: file.displayName,
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -315,25 +319,41 @@ internal fun FileOutputActionRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(ZeltonSpacing.sm))
-        ZeltonOutlinedButton(
-            text = "Save",
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSave()
-            },
-            leadingIcon = Icons.Rounded.Download
-        )
-        Spacer(Modifier.width(ZeltonSpacing.xs))
-        IconButton(onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onShare()
-        }) {
-            Icon(
-                imageVector = Icons.Rounded.Share,
-                contentDescription = "Share ${file.displayName}",
-                tint = colors.primaryAccent
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onView != null) {
+                ZeltonSecondaryButton(
+                    text = "View",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onView()
+                    },
+                    leadingIcon = Icons.Rounded.Visibility,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            ZeltonOutlinedButton(
+                text = "Save",
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSave()
+                },
+                leadingIcon = Icons.Rounded.Download,
+                modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onShare()
+            }) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share ${file.displayName}",
+                    tint = colors.primaryAccent
+                )
+            }
         }
     }
 }
@@ -528,6 +548,7 @@ internal fun VideoOutputPreviewCard(
 @Composable
 internal fun PdfOutputPreviewCard(
     file: GeneratedFile,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = ZeltonTheme.colors
@@ -542,6 +563,9 @@ internal fun PdfOutputPreviewCard(
                     .fillMaxWidth()
                     .clip(ZeltonTheme.shapes.input)
                     .background(colors.surfaceElevated)
+                    .then(
+                        if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+                    )
                     .padding(ZeltonSpacing.sm),
                 contentAlignment = Alignment.Center
             ) {
