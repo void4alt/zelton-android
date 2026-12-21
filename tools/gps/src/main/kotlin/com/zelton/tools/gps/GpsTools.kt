@@ -52,7 +52,10 @@ object GpsDescriptors {
             ToolOption.TextOption("longitude", "Longitude (-180..180)", "73.8567", "73.8567"),
             ToolOption.TextOption("altitude", "Altitude (meters, optional)", "560", ""),
             ToolOption.TextOption("datetime", "Capture Timestamp (YYYY:MM:DD HH:MM:SS)", "", ""),
-            ToolOption.ToggleOption("convertNonJpeg", "Convert PNG/WebP to JPEG for standard EXIF GPS", true)
+            ToolOption.ToggleOption("convertNonJpeg", "Convert PNG/WebP to JPEG for standard EXIF GPS", true),
+            ToolOption.ToggleOption("stamp", "Burn GPS Map Camera banner onto photo", false),
+            ToolOption.SelectOption("stampTheme", "Banner Theme", listOf("dark", "light", "honey"), "dark"),
+            ToolOption.ToggleOption("showMiniMap", "Show mini-map thumbnail in banner", true)
         ),
         actionLabel = "Write Verified GPS EXIF",
         usageGuide = "Mode 1 uses device GPS + Camera/Gallery with explicit confirmation and read-back EXIF verification. Switch tabs inside Studio for Custom Map Pinning or Existing EXIF Editing.",
@@ -78,7 +81,10 @@ object GpsDescriptors {
             ToolOption.TextOption("altitude", "Altitude (meters, optional)", "", ""),
             ToolOption.TextOption("datetime", "EXIF DateTime (YYYY:MM:DD HH:MM:SS)", "", ""),
             ToolOption.ToggleOption("stripGps", "Remove all GPS tags instead of writing", false),
-            ToolOption.ToggleOption("convertNonJpeg", "Convert PNG/WebP to JPEG for standard EXIF GPS", true)
+            ToolOption.ToggleOption("convertNonJpeg", "Convert PNG/WebP to JPEG for standard EXIF GPS", true),
+            ToolOption.ToggleOption("stamp", "Burn GPS Map Camera banner onto photo", false),
+            ToolOption.SelectOption("stampTheme", "Banner Theme", listOf("dark", "light", "honey"), "dark"),
+            ToolOption.ToggleOption("showMiniMap", "Show mini-map thumbnail in banner", true)
         ),
         actionLabel = "Apply Custom Geotag",
         usageGuide = "Drag the map pin, search offline cities/landmarks (or live OSM when online), or switch to Existing EXIF Editor to inspect/strip GPS tags.",
@@ -232,6 +238,21 @@ object GpsExifEngine {
         )
     }
 
+    private val preservedCameraTags = listOf(
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        ExifInterface.TAG_SOFTWARE,
+        ExifInterface.TAG_ARTIST,
+        ExifInterface.TAG_COPYRIGHT,
+        ExifInterface.TAG_EXPOSURE_TIME,
+        ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+        ExifInterface.TAG_FOCAL_LENGTH,
+        ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+        ExifInterface.TAG_WHITE_BALANCE,
+        ExifInterface.TAG_FLASH
+    )
+
     fun writeOrStripGps(
         saf: SafFileHelper,
         inputUri: String,
@@ -241,7 +262,15 @@ object GpsExifEngine {
         dateTimeOriginal: String?,
         placeNote: String?,
         stripGps: Boolean,
-        convertNonJpeg: Boolean
+        convertNonJpeg: Boolean,
+        burnLocationStamp: Boolean = false,
+        stampTheme: String = "dark",
+        mapLayer: String = "street",
+        offlineOnlyMode: Boolean = false,
+        accuracyMeters: Float? = null,
+        showMiniMap: Boolean = true,
+        showCoords: Boolean = true,
+        showTimestamp: Boolean = true
     ): GeotagWriteOutcome {
         val meta = saf.inspectUri(inputUri)
         val srcTemp = saf.copyUriToTempFile(inputUri, "gps_src_")
@@ -258,25 +287,36 @@ object GpsExifEngine {
             val outFile = saf.createOutputFile(outName)
             var convertedFrom: String? = null
 
-            if (sourceIsJpeg) {
-                srcTemp.copyTo(outFile, overwrite = true)
-            } else {
-                val bmp = BitmapFactory.decodeFile(srcTemp.absolutePath)
-                    ?: throw IllegalArgumentException("Unable to decode image file")
-                try {
-                    outFile.outputStream().use { os ->
-                        if (!bmp.compress(Bitmap.CompressFormat.JPEG, 98, os)) {
-                            throw IllegalStateException("Failed to encode image as JPEG")
-                        }
-                    }
-                    convertedFrom = meta.extension.uppercase(Locale.ROOT).ifBlank { "Non-JPEG" }
-                } finally {
-                    bmp.recycle()
+            val shouldBurnStamp = burnLocationStamp && !stripGps
+            val preservedCameraValues = mutableMapOf<String, String>()
+            var srcOrientation = ExifInterface.ORIENTATION_NORMAL
+
+            if (sourceIsJpeg && shouldBurnStamp) {
+                val srcExif = ExifInterface(srcTemp.absolutePath)
+                srcOrientation = srcExif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                for (tag in preservedCameraTags) {
+                    srcExif.getAttribute(tag)?.let { preservedCameraValues[tag] = it }
                 }
             }
 
-            val exif = ExifInterface(outFile.absolutePath)
             if (stripGps) {
+                if (sourceIsJpeg) {
+                    srcTemp.copyTo(outFile, overwrite = true)
+                } else {
+                    val bmp = BitmapFactory.decodeFile(srcTemp.absolutePath)
+                        ?: throw IllegalArgumentException("Unable to decode image file")
+                    try {
+                        outFile.outputStream().use { os ->
+                            if (!bmp.compress(Bitmap.CompressFormat.JPEG, 98, os)) {
+                                throw IllegalStateException("Failed to encode image as JPEG")
+                            }
+                        }
+                        convertedFrom = meta.extension.uppercase(Locale.ROOT).ifBlank { "Non-JPEG" }
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+                val exif = ExifInterface(outFile.absolutePath)
                 val gpsTags = listOf(
                     ExifInterface.TAG_GPS_LATITUDE,
                     ExifInterface.TAG_GPS_LATITUDE_REF,
@@ -310,12 +350,70 @@ object GpsExifEngine {
             require(lat in -90.0..90.0 && lat.isFinite()) { "Latitude must be between -90 and 90" }
             require(lon in -180.0..180.0 && lon.isFinite()) { "Longitude must be between -180 and 180" }
 
+            val now = Instant.now()
+            val dt = dateTimeOriginal?.trim()?.takeIf { it.isNotEmpty() } ?: exifDateFormat.format(now)
+
+            if (shouldBurnStamp) {
+                val decoded = BitmapFactory.decodeFile(srcTemp.absolutePath)
+                    ?: throw IllegalArgumentException("Unable to decode image file")
+                val upright = GpsStampRenderer.applyExifOrientation(decoded, srcOrientation)
+                try {
+                    GpsStampRenderer.drawLocationBanner(
+                        bitmap = upright,
+                        latitude = lat,
+                        longitude = lon,
+                        altitudeMeters = altitudeMeters,
+                        dateTimeOriginal = dateTimeOriginal,
+                        placeNote = placeNote,
+                        style = GpsStampStyle(
+                            theme = stampTheme,
+                            mapLayer = mapLayer,
+                            offlineOnlyMode = offlineOnlyMode,
+                            accuracyMeters = accuracyMeters,
+                            showMiniMap = showMiniMap,
+                            showCoords = showCoords,
+                            showTimestamp = showTimestamp
+                        )
+                    )
+                    outFile.outputStream().use { os ->
+                        if (!upright.compress(Bitmap.CompressFormat.JPEG, 95, os)) {
+                            throw IllegalStateException("Failed to encode stamped image as JPEG")
+                        }
+                    }
+                    if (!sourceIsJpeg) {
+                        convertedFrom = meta.extension.uppercase(Locale.ROOT).ifBlank { "Non-JPEG" }
+                    }
+                } finally {
+                    upright.recycle()
+                }
+            } else if (sourceIsJpeg) {
+                srcTemp.copyTo(outFile, overwrite = true)
+            } else {
+                val bmp = BitmapFactory.decodeFile(srcTemp.absolutePath)
+                    ?: throw IllegalArgumentException("Unable to decode image file")
+                try {
+                    outFile.outputStream().use { os ->
+                        if (!bmp.compress(Bitmap.CompressFormat.JPEG, 98, os)) {
+                            throw IllegalStateException("Failed to encode image as JPEG")
+                        }
+                    }
+                    convertedFrom = meta.extension.uppercase(Locale.ROOT).ifBlank { "Non-JPEG" }
+                } finally {
+                    bmp.recycle()
+                }
+            }
+
+            val exif = ExifInterface(outFile.absolutePath)
+            if (shouldBurnStamp) {
+                for ((tag, value) in preservedCameraValues) {
+                    exif.setAttribute(tag, value)
+                }
+                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            }
             exif.setLatLong(lat, lon)
             if (altitudeMeters != null && altitudeMeters.isFinite()) {
                 exif.setAltitude(altitudeMeters)
             }
-            val now = Instant.now()
-            val dt = dateTimeOriginal?.trim()?.takeIf { it.isNotEmpty() } ?: exifDateFormat.format(now)
             exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, dt)
             exif.setAttribute(ExifInterface.TAG_GPS_DATESTAMP, gpsDateFormat.format(now))
             exif.setAttribute(ExifInterface.TAG_GPS_TIMESTAMP, gpsTimeFormat.format(now))
@@ -356,6 +454,9 @@ class GpsGeotagLiveTool @Inject constructor(private val saf: SafFileHelper) : Ze
         val alt = request.options["altitude"]?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
         val dt = request.options["datetime"]
         val convert = request.optionBoolean("convertNonJpeg", true)
+        val stamp = request.optionBoolean("stamp", false)
+        val stampTheme = request.optionString("stampTheme", "dark")
+        val showMiniMap = request.optionBoolean("showMiniMap", true)
         return try {
             onProgress(0.4f, "Embedding & verifying EXIF GPS…")
             val res = GpsExifEngine.writeOrStripGps(
@@ -367,7 +468,10 @@ class GpsGeotagLiveTool @Inject constructor(private val saf: SafFileHelper) : Ze
                 dateTimeOriginal = dt,
                 placeNote = null,
                 stripGps = false,
-                convertNonJpeg = convert
+                convertNonJpeg = convert,
+                burnLocationStamp = stamp,
+                stampTheme = stampTheme,
+                showMiniMap = showMiniMap
             )
             val note = res.convertedFromFormat?.let { " (converted from $it to JPEG)" }.orEmpty()
             ToolExecutionResult.FileOutput(
@@ -390,6 +494,9 @@ class GpsGeotagCustomTool @Inject constructor(private val saf: SafFileHelper) : 
         val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a photo first")
         val strip = request.optionBoolean("stripGps", false)
         val convert = request.optionBoolean("convertNonJpeg", true)
+        val stamp = request.optionBoolean("stamp", false)
+        val stampTheme = request.optionString("stampTheme", "dark")
+        val showMiniMap = request.optionBoolean("showMiniMap", true)
         val lat = request.optionString("latitude", "").trim().toDoubleOrNull()
         val lon = request.optionString("longitude", "").trim().toDoubleOrNull()
         val alt = request.options["altitude"]?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
@@ -408,7 +515,10 @@ class GpsGeotagCustomTool @Inject constructor(private val saf: SafFileHelper) : 
                 dateTimeOriginal = dt,
                 placeNote = null,
                 stripGps = strip,
-                convertNonJpeg = convert
+                convertNonJpeg = convert,
+                burnLocationStamp = stamp,
+                stampTheme = stampTheme,
+                showMiniMap = showMiniMap
             )
             if (res.strippedGps) {
                 ToolExecutionResult.FileOutput(

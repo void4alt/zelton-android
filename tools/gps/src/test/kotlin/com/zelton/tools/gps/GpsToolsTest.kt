@@ -2,6 +2,7 @@ package com.zelton.tools.gps
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -11,12 +12,15 @@ import com.zelton.domain.model.ToolExecutionRequest
 import com.zelton.domain.model.ToolExecutionResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class GpsToolsTest {
@@ -110,6 +114,77 @@ class GpsToolsTest {
             ) as ToolExecutionResult.FileOutput
             assertTrue(File(qr.files.first().filePath).length() > 100L)
         } finally {
+            saf.clearAllCachedFiles()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun burnLocationStampDrawsBottomBannerAndPreservesVerifiedExif() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val saf = SafFileHelper(ctx)
+        val jpgFile = File(ctx.cacheDir, "gps_stamp_input.jpg")
+        try {
+            val baseColor = Color.rgb(60, 70, 80)
+            val srcBmp = Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(baseColor) }
+            jpgFile.outputStream().use { srcBmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            srcBmp.recycle()
+
+            val outcome = GpsExifEngine.writeOrStripGps(
+                saf = saf,
+                inputUri = Uri.fromFile(jpgFile).toString(),
+                latitude = 18.5308,
+                longitude = 73.8475,
+                altitudeMeters = 560.0,
+                dateTimeOriginal = "2026:12:21 14:30:00",
+                placeNote = "Shivajinagar, Pune, India",
+                stripGps = false,
+                convertNonJpeg = true,
+                burnLocationStamp = true,
+                stampTheme = "dark",
+                mapLayer = "offline",
+                offlineOnlyMode = true,
+                accuracyMeters = 8f,
+                showMiniMap = true,
+                showCoords = true,
+                showTimestamp = true
+            )
+
+            val outFile = File(outcome.outputFile.filePath)
+            assertTrue(outFile.exists() && outFile.length() > 0L)
+
+            val exif = ExifInterface(outFile.absolutePath)
+            val coords = exif.latLong
+            assertNotNull(coords)
+            assertEquals(18.5308, coords!![0], 0.001)
+            assertEquals(73.8475, coords[1], 0.001)
+            assertEquals("Shivajinagar, Pune, India", exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION))
+
+            val outBmp = BitmapFactory.decodeFile(outFile.absolutePath)
+            assertNotNull(outBmp)
+            assertEquals(600, outBmp!!.width)
+            assertEquals(400, outBmp.height)
+
+            val startY = (outBmp.height * 82) / 100
+            var changedPixels = 0
+            var totalBottomPixels = 0
+            for (y in startY until outBmp.height) {
+                for (x in 0 until outBmp.width) {
+                    totalBottomPixels++
+                    val px = outBmp.getPixel(x, y)
+                    val dr = abs(Color.red(px) - Color.red(baseColor))
+                    val dg = abs(Color.green(px) - Color.green(baseColor))
+                    val db = abs(Color.blue(px) - Color.blue(baseColor))
+                    if (dr + dg + db > 35) changedPixels++
+                }
+            }
+            outBmp.recycle()
+            assertTrue(
+                "Expected bottom 18% banner pixels to differ significantly (changed=$changedPixels/$totalBottomPixels)",
+                changedPixels > totalBottomPixels / 3
+            )
+        } finally {
+            jpgFile.delete()
             saf.clearAllCachedFiles()
         }
     }

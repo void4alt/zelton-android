@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -111,6 +113,7 @@ import com.zelton.tools.gps.ExifInspectionReport
 import com.zelton.tools.gps.GeotagWriteOutcome
 import com.zelton.tools.gps.GpsExifEngine
 import com.zelton.tools.gps.GpsGeodesy
+import com.zelton.tools.gps.GpsStampRenderer
 import com.zelton.tools.gps.OfflinePlacesIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -155,9 +158,15 @@ internal fun GpsGeotagStudioPanel(
     var altInput by rememberSaveable { mutableStateOf("") }
     var dateTimeInput by rememberSaveable { mutableStateOf("") }
     var placeNoteInput by rememberSaveable { mutableStateOf("Pune, India") }
+    var lastAutoPlaceNote by rememberSaveable { mutableStateOf("Pune, India") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var convertNonJpeg by rememberSaveable { mutableStateOf(true) }
     var confirmLiveWrite by rememberSaveable { mutableStateOf(true) }
+    var burnLocationStamp by rememberSaveable { mutableStateOf(true) }
+    var stampTheme by rememberSaveable { mutableStateOf("dark") }
+    var showMiniMap by rememberSaveable { mutableStateOf(true) }
+    var showCoords by rememberSaveable { mutableStateOf(true) }
+    var showTimestamp by rememberSaveable { mutableStateOf(true) }
     var mapLayer by rememberSaveable(offlineOnlyMode) {
         mutableStateOf(if (offlineOnlyMode) "offline" else "street")
     }
@@ -166,6 +175,7 @@ internal fun GpsGeotagStudioPanel(
     var gpsFixStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var gpsAccuracyMeters by rememberSaveable { mutableStateOf<Float?>(null) }
     var isFetchingGps by remember { mutableStateOf(false) }
+    var isReverseGeocoding by remember { mutableStateOf(false) }
     var isWriting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var writeOutcome by remember { mutableStateOf<GeotagWriteOutcome?>(null) }
@@ -258,6 +268,19 @@ internal fun GpsGeotagStudioPanel(
                 gpsFixStatus = "GPS locked via ${fix.provider ?: "location"}" +
                     (gpsAccuracyMeters?.let { " (±${it.toInt()} m)" } ?: "")
                 requestFlyTo(fix.latitude, fix.longitude, 15)
+                if (!offlineOnlyMode && (placeNoteInput == lastAutoPlaceNote || placeNoteInput.isBlank())) {
+                    scope.launch {
+                        isReverseGeocoding = true
+                        val resolved = withContext(Dispatchers.IO) {
+                            GpsStampRenderer.queryNominatimReverse(fix.latitude, fix.longitude)
+                        }
+                        isReverseGeocoding = false
+                        if (!resolved.isNullOrBlank()) {
+                            placeNoteInput = resolved
+                            lastAutoPlaceNote = resolved
+                        }
+                    }
+                }
             } else {
                 gpsFixStatus = "Unable to obtain GPS fix. Ensure Location is enabled or use Map & Search mode."
             }
@@ -275,6 +298,22 @@ internal fun GpsGeotagStudioPanel(
 
     val parsedLat = latInput.trim().toDoubleOrNull()?.coerceIn(-90.0, 90.0) ?: 18.5204
     val parsedLon = lonInput.trim().toDoubleOrNull()?.coerceIn(-180.0, 180.0) ?: 73.8567
+
+    val triggerReverseGeocode: (Double, Double, Boolean) -> Unit = { lat, lon, force ->
+        if (!offlineOnlyMode && (force || placeNoteInput == lastAutoPlaceNote || placeNoteInput.isBlank())) {
+            scope.launch {
+                isReverseGeocoding = true
+                val resolved = withContext(Dispatchers.IO) {
+                    GpsStampRenderer.queryNominatimReverse(lat, lon)
+                }
+                isReverseGeocoding = false
+                if (!resolved.isNullOrBlank()) {
+                    placeNoteInput = resolved
+                    lastAutoPlaceNote = resolved
+                }
+            }
+        }
+    }
 
     LaunchedEffect(searchQuery, offlineOnlyMode) {
         val trimmed = searchQuery.trim()
@@ -319,7 +358,9 @@ internal fun GpsGeotagStudioPanel(
     val selectSearchHit: (MapSearchHit) -> Unit = { hit ->
         latInput = String.format(Locale.US, "%.6f", hit.latitude)
         lonInput = String.format(Locale.US, "%.6f", hit.longitude)
-        placeNoteInput = hit.subtitle.ifBlank { hit.title }
+        val resolvedPlace = hit.subtitle.ifBlank { hit.title }
+        placeNoteInput = resolvedPlace
+        lastAutoPlaceNote = resolvedPlace
         searchResultsExpanded = false
         onlineSearchNotice = null
         requestFlyTo(hit.latitude, hit.longitude, 14)
@@ -383,16 +424,37 @@ internal fun GpsGeotagStudioPanel(
 
             selectedPhotoUri?.let { uriStr ->
                 Spacer(Modifier.height(ZeltonSpacing.md))
-                AsyncImage(
-                    model = Uri.parse(uriStr),
-                    contentDescription = "Selected photo",
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
+                        .height(225.dp)
                         .clip(ZeltonTheme.shapes.input)
                         .background(colors.backgroundSecondary)
-                )
+                ) {
+                    AsyncImage(
+                        model = Uri.parse(uriStr),
+                        contentDescription = "Selected photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (burnLocationStamp) {
+                        LiveGpsBannerPreviewOverlay(
+                            placeNote = placeNoteInput,
+                            latitude = parsedLat,
+                            longitude = parsedLon,
+                            altitudeMeters = altInput.trim().toDoubleOrNull(),
+                            accuracyMeters = gpsAccuracyMeters,
+                            dateTimeOriginal = dateTimeInput,
+                            stampTheme = stampTheme,
+                            showMiniMap = showMiniMap,
+                            showCoords = showCoords,
+                            showTimestamp = showTimestamp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(8.dp)
+                        )
+                    }
+                }
                 photoReport?.let { rep ->
                     Spacer(Modifier.height(ZeltonSpacing.sm))
                     Text(
@@ -497,6 +559,7 @@ internal fun GpsGeotagStudioPanel(
                         onCoordinatePicked = { lat, lon ->
                             latInput = String.format(Locale.US, "%.6f", lat)
                             lonInput = String.format(Locale.US, "%.6f", lon)
+                            triggerReverseGeocode(lat, lon, false)
                         }
                     )
                     Spacer(Modifier.height(ZeltonSpacing.sm))
@@ -543,6 +606,7 @@ internal fun GpsGeotagStudioPanel(
                         onCoordinatePicked = { lat, lon ->
                             latInput = String.format(Locale.US, "%.6f", lat)
                             lonInput = String.format(Locale.US, "%.6f", lon)
+                            triggerReverseGeocode(lat, lon, false)
                         }
                     )
                 }
@@ -684,13 +748,94 @@ internal fun GpsGeotagStudioPanel(
             OutlinedTextField(
                 value = placeNoteInput,
                 onValueChange = { placeNoteInput = it },
-                label = { Text("Place / Description Note") },
+                label = { Text(if (isReverseGeocoding) "Place / Address (looking up…)" else "Place / Description Note") },
+                trailingIcon = if (!offlineOnlyMode) {
+                    {
+                        IconButton(onClick = { triggerReverseGeocode(parsedLat, parsedLon, true) }) {
+                            Icon(Icons.Rounded.MyLocation, contentDescription = "Lookup address", tint = colors.primaryAccent)
+                        }
+                    }
+                } else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(ZeltonSpacing.md))
+            Surface(
+                shape = ZeltonTheme.shapes.input,
+                color = colors.backgroundSecondary,
+                border = BorderStroke(ZeltonSpacing.borderWidth, colors.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(ZeltonSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show GPS Map Banner on Photo",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Burns translucent map card + verified EXIF GPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Switch(checked = burnLocationStamp, onCheckedChange = { burnLocationStamp = it })
+                    }
+                    if (burnLocationStamp) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)
+                        ) {
+                            ZeltonCategoryChip(
+                                label = "Dark Glass",
+                                selected = stampTheme == "dark",
+                                onClick = { stampTheme = "dark" }
+                            )
+                            ZeltonCategoryChip(
+                                label = "Classic White",
+                                selected = stampTheme == "light",
+                                onClick = { stampTheme = "light" }
+                            )
+                            ZeltonCategoryChip(
+                                label = "Honey Studio",
+                                selected = stampTheme == "honey",
+                                onClick = { stampTheme = "honey" }
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)
+                        ) {
+                            ZeltonCategoryChip(
+                                label = "Mini-Map",
+                                selected = showMiniMap,
+                                onClick = { showMiniMap = !showMiniMap }
+                            )
+                            ZeltonCategoryChip(
+                                label = "Lat/Lon",
+                                selected = showCoords,
+                                onClick = { showCoords = !showCoords }
+                            )
+                            ZeltonCategoryChip(
+                                label = "Date/Time",
+                                selected = showTimestamp,
+                                onClick = { showTimestamp = !showTimestamp }
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(ZeltonSpacing.md))
             ZeltonPrimaryButton(
-                text = if (isWriting) "Writing & Verifying EXIF…" else "Embed & Verify GPS EXIF",
+                text = if (isWriting) "Rendering & Verifying EXIF…" else "Embed & Verify GPS EXIF",
                 onClick = {
                     val uri = selectedPhotoUri
                     if (uri.isNullOrBlank()) {
@@ -722,7 +867,15 @@ internal fun GpsGeotagStudioPanel(
                                     dateTimeOriginal = dateTimeInput.trim().ifEmpty { null },
                                     placeNote = placeNoteInput.trim().ifEmpty { null },
                                     stripGps = false,
-                                    convertNonJpeg = convertNonJpeg
+                                    convertNonJpeg = convertNonJpeg,
+                                    burnLocationStamp = burnLocationStamp,
+                                    stampTheme = stampTheme,
+                                    mapLayer = effectiveLayer,
+                                    offlineOnlyMode = offlineOnlyMode,
+                                    accuracyMeters = gpsAccuracyMeters,
+                                    showMiniMap = showMiniMap,
+                                    showCoords = showCoords,
+                                    showTimestamp = showTimestamp
                                 )
                             }
                         }
@@ -753,7 +906,18 @@ internal fun GpsGeotagStudioPanel(
                         color = colors.success
                     )
                 }
-                Spacer(Modifier.height(ZeltonSpacing.xs))
+                Spacer(Modifier.height(ZeltonSpacing.sm))
+                AsyncImage(
+                    model = File(outcome.outputFile.filePath),
+                    contentDescription = "Stamped geotagged photo output",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp)
+                        .clip(ZeltonTheme.shapes.input)
+                        .background(colors.backgroundSecondary)
+                )
+                Spacer(Modifier.height(ZeltonSpacing.sm))
                 if (!outcome.strippedGps && outcome.verifiedLatitude != null && outcome.verifiedLongitude != null) {
                     Text(
                         text = "Read-back check passed: ${String.format(Locale.US, "%.6f, %.6f", outcome.verifiedLatitude, outcome.verifiedLongitude)}",
@@ -779,6 +943,139 @@ internal fun GpsGeotagStudioPanel(
         }
     }
 }
+
+@Composable
+private fun LiveGpsBannerPreviewOverlay(
+    placeNote: String,
+    latitude: Double,
+    longitude: Double,
+    altitudeMeters: Double?,
+    accuracyMeters: Float?,
+    dateTimeOriginal: String,
+    stampTheme: String,
+    showMiniMap: Boolean,
+    showCoords: Boolean,
+    showTimestamp: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val (bg, border, badgeBg, badgeText, titleColor, bodyColor, mutedColor) = when (stampTheme) {
+        "light" -> BannerPreviewColors(
+            bg = Color(0xE6FFFFFF),
+            border = Color(0x330F172A),
+            badgeBg = Color(0x1A0284C7),
+            badgeText = Color(0xFF0284C7),
+            title = Color(0xFF0F172A),
+            body = Color(0xFF334155),
+            muted = Color(0xFF64748B)
+        )
+        "honey" -> BannerPreviewColors(
+            bg = Color(0xE024170F),
+            border = Color(0x66FFC83D),
+            badgeBg = Color(0x2EFFC83D),
+            badgeText = Color(0xFFFFC83D),
+            title = Color(0xFFFFF7E6),
+            body = Color(0xFFFDE68A),
+            muted = Color(0xFFD6B88D)
+        )
+        else -> BannerPreviewColors(
+            bg = Color(0xD9141822),
+            border = Color(0x44FFFFFF),
+            badgeBg = Color(0x2638BDF8),
+            badgeText = Color(0xFF38BDF8),
+            title = Color.White,
+            body = Color(0xFFE2E8F0),
+            muted = Color(0xFF94A3B8)
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (showMiniMap) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (stampTheme == "light") Color(0xFFE2E8F0) else Color(0xFF0E1726)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocationOn,
+                        contentDescription = null,
+                        tint = if (stampTheme == "honey") Color(0xFFFFC83D) else Color(0xFFEF4444),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = badgeBg
+                ) {
+                    Text(
+                        text = "ZELTON GPS",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeText,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                Text(
+                    text = placeNote.trim().ifEmpty { "Tagged GPS Location" },
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showCoords) {
+                    val altAcc = buildList {
+                        if (altitudeMeters != null && altitudeMeters.isFinite()) add(String.format(Locale.US, "Alt %.0fm", altitudeMeters))
+                        if (accuracyMeters != null && accuracyMeters.isFinite()) add("±${accuracyMeters.toInt()}m")
+                    }.joinToString(" · ")
+                    val coordText = String.format(Locale.US, "%.5f°, %.5f°", latitude, longitude) +
+                        if (altAcc.isNotEmpty()) " · $altAcc" else ""
+                    Text(
+                        text = coordText,
+                        style = ZeltonMonoStyle.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                        color = bodyColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (showTimestamp) {
+                    Text(
+                        text = GpsStampRenderer.formatDisplayTimestamp(dateTimeOriginal.ifBlank { null }),
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        color = mutedColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class BannerPreviewColors(
+    val bg: Color,
+    val border: Color,
+    val badgeBg: Color,
+    val badgeText: Color,
+    val title: Color,
+    val body: Color,
+    val muted: Color
+)
 
 private data class FlyToRequest(
     val seq: Int,
