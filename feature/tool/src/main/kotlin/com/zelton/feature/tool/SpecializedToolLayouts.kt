@@ -33,8 +33,10 @@ import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -126,14 +128,17 @@ internal fun LazyListScope.imageCompressToolItems(
     def: ToolDefinition,
     state: ToolScreenState,
     onPickImage: () -> Unit,
+    onRemoveFile: (Int) -> Unit,
     onOptionChanged: (String, String) -> Unit,
     onRunNow: () -> Unit,
     onReset: () -> Unit,
     onSaveFile: (GeneratedFile) -> Unit,
     onShareFile: (GeneratedFile) -> Unit,
-    onViewFile: (GeneratedFile) -> Unit
+    onViewFile: (GeneratedFile) -> Unit,
+    onSaveAllToNewFolder: (List<GeneratedFile>) -> Unit,
+    onDownloadAllAsZip: (List<GeneratedFile>) -> Unit
 ) {
-    // Item 1: Prominent drop/pick area + visual preview
+    // Item 1: Prominent drop/pick area + visual preview or multi-image batch queue
     item(key = "image_compress_input") {
         val colors = ZeltonTheme.colors
         val haptics = LocalHapticFeedback.current
@@ -151,13 +156,13 @@ internal fun LazyListScope.imageCompressToolItems(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Source Image",
+                    text = if (state.selectedFiles.size > 1) "Source Images (${state.selectedFiles.size})" else "Source Image",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
                 if (selectedFile != null) {
                     ZeltonTextButton(
-                        text = "Change",
+                        text = "Add Images",
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPickImage()
@@ -198,20 +203,20 @@ internal fun LazyListScope.imageCompressToolItems(
                             size = 24.dp
                         )
                         Text(
-                            text = "Tap to pick an image from this device",
+                            text = "Tap to pick one or more images from this device",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textPrimary,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Supports JPG, PNG & WebP · Processed 100% locally",
+                            text = "Supports JPG, PNG & WebP · Batch ready · 100% local",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(ZeltonSpacing.xs))
                         ZeltonPrimaryButton(
-                            text = "Choose Image",
+                            text = "Choose Images",
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPickImage()
@@ -220,7 +225,7 @@ internal fun LazyListScope.imageCompressToolItems(
                         )
                     }
                 }
-            } else {
+            } else if (state.selectedFiles.size == 1) {
                 AsyncImage(
                     model = Uri.parse(selectedFile.uriString),
                     contentDescription = selectedFile.displayName,
@@ -258,7 +263,28 @@ internal fun LazyListScope.imageCompressToolItems(
                             color = colors.textSecondary
                         )
                     }
+                    ZeltonTextButton(
+                        text = "Remove",
+                        onClick = { onRemoveFile(0) }
+                    )
                 }
+            } else {
+                val queueItems = state.selectedFiles.mapIndexed { idx, file ->
+                    val sz = if (file.sizeBytes >= 0L) SafFileHelper.formatBytes(file.sizeBytes) else "Unknown size"
+                    ZeltonFileItem(
+                        id = "${idx}_${file.uriString}",
+                        displayName = file.displayName,
+                        metadataText = "${file.mimeType} · $sz"
+                    )
+                }
+                ZeltonFilePicker(
+                    title = "Batch Queue (${queueItems.size})",
+                    files = queueItems,
+                    isMulti = true,
+                    emptyHint = "",
+                    onPickFiles = onPickImage,
+                    onRemoveFile = onRemoveFile
+                )
             }
         }
     }
@@ -366,8 +392,8 @@ internal fun LazyListScope.imageCompressToolItems(
             }
         }
         is ToolExecutionResult.FileOutput -> {
-            val outFile = res.files.firstOrNull()
-            if (outFile != null) {
+            if (res.files.size == 1) {
+                val outFile = res.files.first()
                 item(key = "image_compress_comparison") {
                     ImageCompressComparisonCard(
                         selectedOriginalUri = state.selectedFiles.firstOrNull()?.uriString,
@@ -379,6 +405,60 @@ internal fun LazyListScope.imageCompressToolItems(
                         onView = { onViewFile(outFile) },
                         onReset = onReset
                     )
+                }
+            } else if (res.files.size > 1) {
+                item(key = "image_compress_batch_summary") {
+                    val colors = ZeltonTheme.colors
+                    ZeltonCard(
+                        modifier = Modifier
+                            .widthIn(max = ZeltonSpacing.toolWidthMax)
+                            .fillMaxWidth(),
+                        elevated = true
+                    ) {
+                        Text(
+                            text = res.message.ifBlank { "Compressed ${res.files.size} images" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        if (res.stats.isNotEmpty()) {
+                            Spacer(Modifier.height(ZeltonSpacing.sm))
+                            StatSummaryStrip(stats = res.stats)
+                        }
+                        Spacer(Modifier.height(ZeltonSpacing.md))
+                        Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
+                            ZeltonPrimaryButton(
+                                text = "Save All to New Folder (${res.files.size})",
+                                onClick = { onSaveAllToNewFolder(res.files) },
+                                leadingIcon = Icons.Rounded.CreateNewFolder,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            ZeltonOutlinedButton(
+                                text = "Download All as ZIP (${res.files.size})",
+                                onClick = { onDownloadAllAsZip(res.files) },
+                                leadingIcon = Icons.Rounded.FolderZip,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                items(
+                    count = res.files.size,
+                    key = { idx -> "compress_batch_${idx}_${res.files[idx].filePath}" }
+                ) { idx ->
+                    val outFile = res.files[idx]
+                    ZeltonCard(
+                        modifier = Modifier
+                            .widthIn(max = ZeltonSpacing.toolWidthMax)
+                            .fillMaxWidth(),
+                        elevated = true
+                    ) {
+                        FileOutputActionRow(
+                            file = outFile,
+                            onSave = { onSaveFile(outFile) },
+                            onShare = { onShareFile(outFile) },
+                            onView = { onViewFile(outFile) }
+                        )
+                    }
                 }
             }
         }

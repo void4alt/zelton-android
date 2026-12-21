@@ -6,15 +6,18 @@ enum class ToolCategory(
     val subtitle: String,
     val order: Int
 ) {
-    IMAGE("image", "Image", "Compress, convert, resize, filter & inspect images", 1),
-    PDF("pdf", "PDF", "Merge, split, rotate, extract & convert PDFs", 2),
-    DEVELOPER("developer", "Developer", "Formatters, encoders, regex, hashes & generators", 3),
-    TEXT("text", "Text", "Word count, cleanup, markdown, diff & extractors", 4),
-    DATA("data", "Data", "CSV, JSON, SQL & tabular transforms", 5),
-    AUDIO("audio", "Audio", "Trim, convert, waveform, speed & metadata", 6),
-    VIDEO("video", "Video", "Compress, trim, thumbnails & GIF tools", 7),
-    UTILITIES("utilities", "Utilities", "Calculators, converters, timers & QR scanner", 8),
-    FILES("files", "Files", "ZIP archives, file inspector & checksums", 9)
+    IMAGE("image", "Image", "Compress, convert, resize, design & inspect images", 1),
+    PDF("pdf", "PDF", "Merge, split, protect, search & convert PDFs", 2),
+    DOCUMENTS("documents", "Documents", "DOCX/PDF conversion, resumes, citations & writing", 3),
+    DEVELOPER("developer", "Developer", "Playgrounds, CSS/SVG generators, formatters & network", 4),
+    STUDENT("student", "Student", "GPA, attendance, study planners, quizzes & STEM math", 5),
+    TEXT("text", "Text", "Word count, cleanup, markdown, diff & extractors", 6),
+    DATA("data", "Data", "Excel XLSX, CSV, JSON, charts & anonymization", 7),
+    AUDIO("audio", "Audio", "Record, trim, fade, clean silence & convert audio", 8),
+    VIDEO("video", "Video", "Compress, trim, subtitles, aspect ratio & GIF tools", 9),
+    GPS("gps", "GPS & Geo", "EXIF geotagging studio, coordinates & distance", 10),
+    UTILITIES("utilities", "Utilities", "World clock, finance EMI, calculators & QR scanner", 11),
+    FILES("files", "Files", "ZIP archives, SHA-256 verify, magic bytes & tokens", 12)
 }
 
 enum class ToolInputType {
@@ -26,6 +29,7 @@ enum class ToolInputType {
     AUDIO,
     VIDEO,
     FILE,
+    MULTI_FILE,
     NONE
 }
 
@@ -93,7 +97,11 @@ data class ToolDefinition(
     val sampleInput: String? = null,
     val options: List<ToolOption> = emptyList(),
     val actionLabel: String = "Process",
-    val specialUiKey: String? = null
+    val specialUiKey: String? = null,
+    val usageGuide: String = "",
+    val supportedFormatsLabel: String = "",
+    val relatedToolIds: List<String> = emptyList(),
+    val supportsBatch: Boolean = false
 )
 
 data class StatItem(
@@ -180,4 +188,22 @@ data class RecentFileRecord(
     val mimeType: String,
     val sizeBytes: Long,
     val lastOpenedMillis: Long
+)
+
+enum class StudentItemKind {
+    TIMETABLE,
+    PLANNER,
+    ASSIGNMENT,
+    EXAM,
+    FLASHCARD_DECK,
+    FORMULA_SHEET
+}
+
+data class StudentItemRecord(
+    val id: Long = 0,
+    val kind: StudentItemKind,
+    val title: String,
+    val payloadJson: String,
+    val dueAtMillis: Long? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis()
 )

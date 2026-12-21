@@ -197,9 +197,181 @@ object DataDescriptors {
         actionLabel = "Generate SQL"
     )
 
+    val excelToJson = ToolDefinition(
+        id = "data_excel_to_json",
+        name = "Excel (XLSX) to JSON",
+        shortDescription = "Parse .xlsx Excel spreadsheets offline and export structured JSON arrays",
+        category = ToolCategory.DATA,
+        tags = listOf("excel", "xlsx", "json", "spreadsheet"),
+        inputType = ToolInputType.FILE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 11,
+        addedOrder = 167,
+        supportedExtensions = listOf("xlsx"),
+        options = listOf(
+            ToolOption.SliderOption("sheetIndex", "Sheet Number", 1f, 5f, 1f, 1f),
+            ToolOption.ToggleOption("hasHeader", "First row is header", true)
+        ),
+        actionLabel = "Convert XLSX to JSON"
+    )
+
+    val jsonToExcel = ToolDefinition(
+        id = "data_json_to_excel",
+        name = "JSON to Excel (XLSX)",
+        shortDescription = "Convert a JSON array of objects into a real .xlsx Excel workbook",
+        category = ToolCategory.DATA,
+        tags = listOf("json", "excel", "xlsx", "export"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.FILE,
+        popularRank = 12,
+        addedOrder = 168,
+        supportedExtensions = listOf("json"),
+        sampleInput = "[{\"id\":1,\"name\":\"Ada\",\"score\":98},{\"id\":2,\"name\":\"Ravi\",\"score\":91}]",
+        options = listOf(
+            ToolOption.TextOption("sheetName", "Sheet Name", "Data", "Data")
+        ),
+        actionLabel = "Export to XLSX"
+    )
+
+    val excelToCsv = ToolDefinition(
+        id = "data_excel_to_csv",
+        name = "Excel (XLSX) to CSV",
+        shortDescription = "Extract worksheet rows from .xlsx files into RFC-4180 CSV",
+        category = ToolCategory.DATA,
+        tags = listOf("excel", "xlsx", "csv", "spreadsheet"),
+        inputType = ToolInputType.FILE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 15,
+        addedOrder = 169,
+        supportedExtensions = listOf("xlsx"),
+        options = listOf(
+            ToolOption.SliderOption("sheetIndex", "Sheet Number", 1f, 5f, 1f, 1f)
+        ),
+        actionLabel = "Convert XLSX to CSV"
+    )
+
+    val tsvToCsv = ToolDefinition(
+        id = "data_tsv_to_csv",
+        name = "TSV to CSV Converter",
+        shortDescription = "Convert Tab-Separated Values (TSV) into cleanly quoted CSV",
+        category = ToolCategory.DATA,
+        tags = listOf("tsv", "csv", "tab", "convert"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 31,
+        addedOrder = 170,
+        supportedExtensions = listOf("tsv"),
+        sampleInput = "id\tname\tcity\n1\tAda\tPune, IN\n2\tBob\tDelhi",
+        actionLabel = "Convert TSV to CSV"
+    )
+
+    val formulaHelper = ToolDefinition(
+        id = "data_formula_helper",
+        name = "Spreadsheet Formula Helper",
+        shortDescription = "Search Excel & Google Sheets formulas with syntax, examples & edge-case tips",
+        category = ToolCategory.DATA,
+        tags = listOf("excel", "sheets", "formula", "vlookup", "xlookup", "sumifs"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 26,
+        addedOrder = 171,
+        sampleInput = "LOOKUP",
+        actionLabel = "Search Formulas"
+    )
+
+    val duplicateFinder = ToolDefinition(
+        id = "data_duplicate_finder",
+        name = "Duplicate Data Finder",
+        shortDescription = "Detect duplicate rows or repeated key column values in CSV datasets",
+        category = ToolCategory.DATA,
+        tags = listOf("duplicate", "csv", "dedup", "data quality"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 29,
+        addedOrder = 172,
+        sampleInput = "id,email,role\n1,ada@zelton.app,admin\n2,bob@zelton.app,user\n3,ada@zelton.app,admin\n4,lin@zelton.app,user",
+        options = listOf(
+            ToolOption.TextOption("keyColumn", "Key Column Name (blank = full row)", "email", "email")
+        ),
+        actionLabel = "Find Duplicates"
+    )
+
+    val anonymizer = ToolDefinition(
+        id = "data_anonymizer",
+        name = "PII Data Anonymizer",
+        shortDescription = "Mask or redact emails, phone numbers, Aadhaar, PAN, SSN & cards locally",
+        category = ToolCategory.DATA,
+        tags = listOf("anonymize", "pii", "mask", "privacy", "redact", "gdpr"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 18,
+        addedOrder = 173,
+        sampleInput = "User Ada Lovelace | Email: ada@example.com | Phone: +91-9876543210 | Card: 4111-2222-3333-4444",
+        options = listOf(
+            ToolOption.SelectOption("mode", "Masking Mode", listOf("Partial Mask (a***@***.com)", "Full Redact ([REDACTED])"), "Partial Mask (a***@***.com)")
+        ),
+        actionLabel = "Anonymize PII"
+    )
+
+    val randomDataset = ToolDefinition(
+        id = "data_random_dataset",
+        name = "Random Dataset Generator",
+        shortDescription = "Generate realistic synthetic CSV or JSON datasets for testing & mockups",
+        category = ToolCategory.DATA,
+        tags = listOf("random", "mock", "dataset", "csv", "json", "synthetic"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 23,
+        addedOrder = 174,
+        options = listOf(
+            ToolOption.SliderOption("rows", "Row Count", 5f, 100f, 5f, 15f),
+            ToolOption.SelectOption("format", "Output Format", listOf("CSV", "JSON"), "CSV")
+        ),
+        actionLabel = "Generate Dataset"
+    )
+
+    val columnStats = ToolDefinition(
+        id = "data_column_stats",
+        name = "Column Statistics Calculator",
+        shortDescription = "Compute count, nulls, unique values, min, max, mean & std dev per CSV column",
+        category = ToolCategory.DATA,
+        tags = listOf("statistics", "csv", "profiling", "mean", "median"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 24,
+        addedOrder = 175,
+        sampleInput = "student,score,hours\nAda,95,8\nBob,82,5\nMaya,91,7\nLeo,76,4",
+        actionLabel = "Analyze Columns"
+    )
+
+    val chartGen = ToolDefinition(
+        id = "data_chart_gen",
+        name = "Data Visualization Generator",
+        shortDescription = "Render Bar, Line or Pie charts from CSV label/value rows to crisp PNG",
+        category = ToolCategory.DATA,
+        tags = listOf("chart", "graph", "bar", "line", "pie", "visualization"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 16,
+        addedOrder = 176,
+        sampleInput = "Subject, Score\nMath, 92\nPhysics, 86\nChemistry, 81\nCS, 97\nEnglish, 88",
+        options = listOf(
+            ToolOption.SelectOption("chartType", "Chart Type", listOf("Bar Chart", "Line Chart", "Pie Chart"), "Bar Chart"),
+            ToolOption.TextOption("title", "Chart Title", "Performance Breakdown", "Performance Breakdown")
+        ),
+        actionLabel = "Render Chart PNG"
+    )
+
     val all = listOf(
         csvToJson, jsonToCsv, csvViewer, csvCleaner, csvMerger,
-        csvSplitter, jsonViewer, dataValidate, sqlInsert
+        csvSplitter, jsonViewer, dataValidate, sqlInsert,
+        excelToJson, jsonToExcel, excelToCsv, tsvToCsv, formulaHelper,
+        duplicateFinder, anonymizer, randomDataset, columnStats, chartGen
     )
 }
 

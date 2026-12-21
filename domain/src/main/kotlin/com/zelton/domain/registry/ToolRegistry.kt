@@ -73,14 +73,28 @@ class ToolRegistry @Inject constructor(
         return filtered.sortedWith(comparator).toList()
     }
 
+    fun getRelatedTools(toolId: String, limit: Int = 4): List<ToolDefinition> {
+        val current = descriptorMap[toolId] ?: return emptyList()
+        val explicit = current.relatedToolIds.mapNotNull { descriptorMap[it] }.filter { it.id != toolId }
+        if (explicit.size >= limit) return explicit.take(limit)
+        val sameCat = descriptorMap.values
+            .filter { it.id != toolId && it.category == current.category && explicit.none { e -> e.id == it.id } }
+            .sortedBy { it.popularRank }
+        return (explicit + sameCat).take(limit)
+    }
+
     fun suggestForInput(extension: String?, mimeType: String?): List<ToolDefinition> {
         val ext = extension?.trimStart('.')?.lowercase().orEmpty()
         val mime = mimeType?.lowercase().orEmpty()
         return descriptorMap.values.filter { def ->
             val extMatch = ext.isNotEmpty() && def.supportedExtensions.any { it.equals(ext, ignoreCase = true) }
             val mimeMatch = when {
-                mime.startsWith("image/") -> def.category == ToolCategory.IMAGE
-                mime == "application/pdf" -> def.category == ToolCategory.PDF
+                mime.startsWith("image/") -> def.category == ToolCategory.IMAGE ||
+                    (def.category == ToolCategory.GPS && (mime.contains("jpeg") || mime.contains("jpg") || def.id == "gps_geotag_custom" || def.id == "gps_exif_viewer"))
+                mime == "application/pdf" -> def.category == ToolCategory.PDF || def.id == "doc_pdf_to_docx"
+                mime.contains("wordprocessingml") || ext == "docx" -> def.category == ToolCategory.DOCUMENTS
+                mime.contains("spreadsheetml") || ext == "xlsx" || ext == "tsv" -> def.category == ToolCategory.DATA
+                mime.contains("svg") || ext == "svg" -> def.id == "dev_svg_optimizer" || def.id == "dev_svg_to_png"
                 mime.startsWith("audio/") -> def.category == ToolCategory.AUDIO
                 mime.startsWith("video/") -> def.category == ToolCategory.VIDEO
                 mime.contains("json") || mime.contains("csv") ->

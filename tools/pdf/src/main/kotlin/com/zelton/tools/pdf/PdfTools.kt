@@ -254,9 +254,112 @@ object PdfDescriptors {
         actionLabel = "Count Pages"
     )
 
+    val pageNumbers = ToolDefinition(
+        id = "pdf_page_numbers",
+        name = "PDF Page Number Adder",
+        shortDescription = "Stamp customizable page numbers (1, Page 1 of N) across PDF pages",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "page numbers", "footer", "header"),
+        inputType = ToolInputType.PDF,
+        outputType = ToolOutputType.PDF,
+        popularRank = 23,
+        addedOrder = 136,
+        supportedExtensions = listOf("pdf"),
+        options = listOf(
+            ToolOption.SelectOption("position", "Position", listOf("Bottom Center", "Bottom Right", "Top Right"), "Bottom Center"),
+            ToolOption.SelectOption("format", "Label Format", listOf("1", "Page 1", "1 / N", "Page 1 of N"), "Page 1 of N"),
+            ToolOption.TextOption("startNumber", "Starting Page #", "1", "1")
+        ),
+        actionLabel = "Add Page Numbers"
+    )
+
+    val protect = ToolDefinition(
+        id = "pdf_protect",
+        name = "PDF Password Protection",
+        shortDescription = "Encrypt a PDF locally with AES-128 password protection",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "password", "encrypt", "lock", "security"),
+        inputType = ToolInputType.PDF,
+        outputType = ToolOutputType.PDF,
+        popularRank = 18,
+        addedOrder = 137,
+        supportedExtensions = listOf("pdf"),
+        options = listOf(
+            ToolOption.TextOption("password", "User Password (required)", "Enter password", "zelton123")
+        ),
+        actionLabel = "Protect PDF"
+    )
+
+    val unlock = ToolDefinition(
+        id = "pdf_unlock",
+        name = "PDF Password Unlocker",
+        shortDescription = "Remove password encryption from an authorized PDF given its password",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "unlock", "decrypt", "password"),
+        inputType = ToolInputType.PDF,
+        outputType = ToolOutputType.PDF,
+        popularRank = 20,
+        addedOrder = 138,
+        supportedExtensions = listOf("pdf"),
+        options = listOf(
+            ToolOption.TextOption("password", "Current PDF Password", "Enter password", "zelton123")
+        ),
+        actionLabel = "Unlock PDF"
+    )
+
+    val textSearch = ToolDefinition(
+        id = "pdf_text_search",
+        name = "PDF Text Search",
+        shortDescription = "Search keywords across all PDF pages and list matching page numbers & lines",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "search", "find", "text"),
+        inputType = ToolInputType.PDF,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 24,
+        addedOrder = 139,
+        supportedExtensions = listOf("pdf"),
+        options = listOf(
+            ToolOption.TextOption("query", "Search Query", "keyword", "Zelton"),
+            ToolOption.ToggleOption("caseSensitive", "Case sensitive", false)
+        ),
+        actionLabel = "Search PDF"
+    )
+
+    val pageSize = ToolDefinition(
+        id = "pdf_page_size",
+        name = "PDF Page Size Converter",
+        shortDescription = "Resize all PDF pages to A4, Letter, Legal or A5 with aspect-fit scaling",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "page size", "a4", "letter", "resize"),
+        inputType = ToolInputType.PDF,
+        outputType = ToolOutputType.PDF,
+        popularRank = 28,
+        addedOrder = 140,
+        supportedExtensions = listOf("pdf"),
+        options = listOf(
+            ToolOption.SelectOption("targetSize", "Target Page Size", listOf("A4", "Letter", "Legal", "A5"), "A4")
+        ),
+        actionLabel = "Convert Page Size"
+    )
+
+    val compare = ToolDefinition(
+        id = "pdf_compare",
+        name = "PDF Comparison Tool",
+        shortDescription = "Compare two PDF documents page-by-page for added, removed or changed text",
+        category = ToolCategory.PDF,
+        tags = listOf("pdf", "compare", "diff", "pages"),
+        inputType = ToolInputType.MULTI_PDF,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 29,
+        addedOrder = 141,
+        supportedExtensions = listOf("pdf"),
+        actionLabel = "Compare PDFs"
+    )
+
     val all = listOf(
         merge, split, rotate, compress, pdfToImages, imagesToPdf,
-        extractText, metadata, reorder, deletePages, watermark, pageCount
+        extractText, metadata, reorder, deletePages, watermark, pageCount,
+        pageNumbers, protect, unlock, textSearch, pageSize, compare
     )
 }
 

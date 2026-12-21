@@ -208,7 +208,105 @@ object UtilityDescriptors {
         actionLabel = "Generate Numbers"
     )
 
-    val all = listOf(unit, temperature, currency, percentage, age, dateCalc, stopwatchTimer, qrScanner, calculator, rng)
+    val worldClock = ToolDefinition(
+        id = "util_world_clock",
+        name = "World Clock",
+        shortDescription = "View current local times across major global cities and UTC offsets offline",
+        category = ToolCategory.UTILITIES,
+        tags = listOf("world clock", "time", "timezone", "utc", "cities"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 19,
+        addedOrder = 191,
+        sampleInput = "",
+        options = listOf(
+            ToolOption.SelectOption("format24", "Clock Format", listOf("24-Hour", "12-Hour"), "24-Hour")
+        ),
+        actionLabel = "Show World Clock"
+    )
+
+    val timeZoneConvert = ToolDefinition(
+        id = "util_timezone_convert",
+        name = "Time Zone Converter",
+        shortDescription = "Convert dates and times accurately between any two IANA time zones (DST-aware)",
+        category = ToolCategory.UTILITIES,
+        tags = listOf("timezone", "convert", "utc", "ist", "est", "pst"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 21,
+        addedOrder = 192,
+        sampleInput = "2026-12-21 14:30",
+        options = listOf(
+            ToolOption.SelectOption("fromZone", "From Time Zone", listOf("UTC", "Asia/Kolkata", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Tokyo", "Asia/Dubai", "Australia/Sydney"), "Asia/Kolkata"),
+            ToolOption.SelectOption("toZone", "To Time Zone", listOf("UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo", "Asia/Dubai", "Australia/Sydney"), "America/New_York")
+        ),
+        actionLabel = "Convert Time Zone"
+    )
+
+    val loanEmi = ToolDefinition(
+        id = "util_loan_emi",
+        name = "Loan EMI Calculator",
+        shortDescription = "Calculate monthly EMI, total interest payable and amortization schedule",
+        category = ToolCategory.UTILITIES,
+        tags = listOf("loan", "emi", "mortgage", "interest", "finance"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 16,
+        addedOrder = 193,
+        options = listOf(
+            ToolOption.TextOption("principal", "Loan Principal", "500000", "500000"),
+            ToolOption.TextOption("annualRate", "Annual Interest Rate (%)", "8.5", "8.5"),
+            ToolOption.TextOption("tenureMonths", "Tenure (Months)", "60", "60")
+        ),
+        actionLabel = "Calculate EMI"
+    )
+
+    val simpleInterest = ToolDefinition(
+        id = "util_simple_interest",
+        name = "Simple Interest Calculator",
+        shortDescription = "Calculate simple interest, total maturity amount & annual interest breakdown",
+        category = ToolCategory.UTILITIES,
+        tags = listOf("simple interest", "finance", "rate", "principal"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 31,
+        addedOrder = 194,
+        options = listOf(
+            ToolOption.TextOption("principal", "Principal Amount", "10000", "10000"),
+            ToolOption.TextOption("rate", "Annual Rate (%)", "7.5", "7.5"),
+            ToolOption.TextOption("years", "Time (Years)", "3", "3")
+        ),
+        actionLabel = "Calculate Simple Interest"
+    )
+
+    val compoundInterest = ToolDefinition(
+        id = "util_compound_interest",
+        name = "Compound Interest Calculator",
+        shortDescription = "Compute compound interest with configurable compounding frequency & yearly growth",
+        category = ToolCategory.UTILITIES,
+        tags = listOf("compound interest", "investment", "apy", "finance"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 20,
+        addedOrder = 195,
+        options = listOf(
+            ToolOption.TextOption("principal", "Principal Amount", "10000", "10000"),
+            ToolOption.TextOption("rate", "Annual Rate (%)", "8.0", "8.0"),
+            ToolOption.TextOption("years", "Time (Years)", "5", "5"),
+            ToolOption.SelectOption("frequency", "Compounding", listOf("Yearly (1)", "Half-Yearly (2)", "Quarterly (4)", "Monthly (12)", "Daily (365)"), "Monthly (12)")
+        ),
+        actionLabel = "Calculate Compound Interest"
+    )
+
+    val all = listOf(
+        unit, temperature, currency, percentage, age, dateCalc, stopwatchTimer, qrScanner, calculator, rng,
+        worldClock, timeZoneConvert, loanEmi, simpleInterest, compoundInterest
+    )
 }
 
 class UnitConverterTool @Inject constructor() : ZeltonTool {

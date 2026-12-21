@@ -12,8 +12,18 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class MagicFileSignature(
+    val detectedType: String,
+    val expectedExtensions: List<String>,
+    val mimeType: String,
+    val hexHeader: String
+)
 
 data class UriFileMetadata(
     val uriString: String,
@@ -256,6 +266,60 @@ class SafFileHelper @Inject constructor(
     private fun sanitizeSegment(segment: String): String =
         segment.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim()
 
+    fun createZipArchiveFromGeneratedFiles(
+        files: List<GeneratedFile>,
+        zipName: String = "zelton_bundle.zip"
+    ): GeneratedFile {
+        require(files.isNotEmpty()) { "No files to bundle into ZIP" }
+        val cleanZipName = sanitizeSegment(zipName.ifBlank { "zelton_bundle.zip" }).let {
+            if (it.lowercase(Locale.ROOT).endsWith(".zip")) it else "$it.zip"
+        }
+        val outZip = createOutputFile(cleanZipName)
+        val usedEntryNames = HashSet<String>()
+        var added = 0
+        try {
+            ZipOutputStream(outZip.outputStream()).use { zos ->
+                for (gf in files) {
+                    val src = File(gf.filePath)
+                    if (!src.exists() || !src.isFile) continue
+                    val rawRel = (gf.relativePath ?: gf.displayName)
+                        .replace('\\', '/')
+                        .split('/')
+                        .mapNotNull { seg -> sanitizeSegment(seg).takeIf { it.isNotBlank() && it != "." && it != ".." } }
+                        .joinToString("/")
+                        .ifBlank { "file_${added + 1}" }
+                    var entryName = rawRel
+                    var dup = 1
+                    while (!usedEntryNames.add(entryName.lowercase(Locale.ROOT))) {
+                        val dot = rawRel.lastIndexOf('.')
+                        entryName = if (dot > 0) {
+                            "${rawRel.substring(0, dot)}_${dup++}${rawRel.substring(dot)}"
+                        } else {
+                            "${rawRel}_${dup++}"
+                        }
+                    }
+                    zos.putNextEntry(ZipEntry(entryName))
+                    src.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                    added++
+                }
+            }
+            if (added == 0) {
+                outZip.delete()
+                throw IllegalStateException("No readable output files remained to zip")
+            }
+            return GeneratedFile(
+                filePath = outZip.absolutePath,
+                displayName = cleanZipName,
+                mimeType = "application/zip",
+                sizeBytes = outZip.length()
+            )
+        } catch (t: Throwable) {
+            outZip.delete()
+            throw t
+        }
+    }
+
     fun cacheUsageBytes(): Long {
         val work = dirSize(workspaceTempDir())
         val exports = dirSize(outputExportDir())
@@ -303,20 +367,25 @@ class SafFileHelper @Inject constructor(
             return when (ext) {
                 "json" -> "application/json"
                 "csv" -> "text/csv"
+                "tsv" -> "text/tab-separated-values"
                 "xml" -> "text/xml"
+                "svg" -> "image/svg+xml"
                 "html", "htm" -> "text/html"
                 "css" -> "text/css"
                 "js", "mjs" -> "application/javascript"
                 "md", "markdown" -> "text/markdown"
                 "yaml", "yml" -> "text/yaml"
                 "sql" -> "application/sql"
-                "txt", "log", "ini", "cfg", "conf", "kt", "java", "py", "sh" -> "text/plain"
+                "srt", "vtt", "txt", "log", "ini", "cfg", "conf", "kt", "java", "py", "sh" -> "text/plain"
                 "png" -> "image/png"
                 "jpg", "jpeg" -> "image/jpeg"
                 "webp" -> "image/webp"
                 "gif" -> "image/gif"
                 "bmp" -> "image/bmp"
+                "ico" -> "image/x-icon"
                 "pdf" -> "application/pdf"
+                "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 "zip" -> "application/zip"
                 "mp3" -> "audio/mpeg"
                 "wav" -> "audio/wav"
@@ -324,6 +393,103 @@ class SafFileHelper @Inject constructor(
                 "mp4" -> "video/mp4"
                 "webm" -> "video/webm"
                 else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            }
+        }
+
+        fun inspectMagicHeader(file: File): MagicFileSignature {
+            val head = ByteArray(64)
+            val read = file.inputStream().use { it.read(head) }.coerceAtLeast(0)
+            val slice = head.copyOf(read)
+            val basic = inspectMagicHeader(slice)
+            if (basic.detectedType == "ZIP Archive" && file.length() <= 64L * 1024L * 1024L) {
+                val zipKind = runCatching {
+                    ZipInputStream(file.inputStream()).use { zis ->
+                        val names = HashSet<String>()
+                        var e = zis.nextEntry
+                        var guard = 0
+                        while (e != null && guard++ < 64) {
+                            names.add(e.name)
+                            e = zis.nextEntry
+                        }
+                        when {
+                            names.any { it.startsWith("word/") } ->
+                                MagicFileSignature("Word Document (DOCX)", listOf("docx"), inferMimeType("a.docx"), basic.hexHeader)
+                            names.any { it.startsWith("xl/") } ->
+                                MagicFileSignature("Excel Workbook (XLSX)", listOf("xlsx"), inferMimeType("a.xlsx"), basic.hexHeader)
+                            names.any { it == "AndroidManifest.xml" } ->
+                                MagicFileSignature("Android Package (APK)", listOf("apk"), "application/vnd.android.package-archive", basic.hexHeader)
+                            else -> basic
+                        }
+                    }
+                }.getOrDefault(basic)
+                return zipKind
+            }
+            return basic
+        }
+
+        fun inspectMagicHeader(bytes: ByteArray): MagicFileSignature {
+            val hex = bytes.take(16).joinToString(" ") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
+            fun hasPrefix(vararg vals: Int): Boolean =
+                bytes.size >= vals.size && vals.indices.all { (bytes[it].toInt() and 0xFF) == vals[it] }
+
+            return when {
+                hasPrefix(0x25, 0x50, 0x44, 0x46) ->
+                    MagicFileSignature("PDF Document", listOf("pdf"), "application/pdf", hex)
+                hasPrefix(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) ->
+                    MagicFileSignature("PNG Image", listOf("png"), "image/png", hex)
+                hasPrefix(0xFF, 0xD8, 0xFF) ->
+                    MagicFileSignature("JPEG Image", listOf("jpg", "jpeg"), "image/jpeg", hex)
+                hasPrefix(0x47, 0x49, 0x46, 0x38) ->
+                    MagicFileSignature("GIF Image", listOf("gif"), "image/gif", hex)
+                bytes.size >= 12 && hasPrefix(0x52, 0x49, 0x46, 0x46) &&
+                    bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+                    bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte() ->
+                    MagicFileSignature("WebP Image", listOf("webp"), "image/webp", hex)
+                bytes.size >= 12 && hasPrefix(0x52, 0x49, 0x46, 0x46) &&
+                    bytes[8] == 'W'.code.toByte() && bytes[9] == 'A'.code.toByte() &&
+                    bytes[10] == 'V'.code.toByte() && bytes[11] == 'E'.code.toByte() ->
+                    MagicFileSignature("WAV Audio", listOf("wav"), "audio/wav", hex)
+                hasPrefix(0x42, 0x4D) ->
+                    MagicFileSignature("BMP Image", listOf("bmp"), "image/bmp", hex)
+                hasPrefix(0x00, 0x00, 0x01, 0x00) ->
+                    MagicFileSignature("Windows Icon (ICO)", listOf("ico"), "image/x-icon", hex)
+                hasPrefix(0x50, 0x4B, 0x03, 0x04) || hasPrefix(0x50, 0x4B, 0x05, 0x06) ->
+                    MagicFileSignature("ZIP Archive", listOf("zip"), "application/zip", hex)
+                hasPrefix(0x1F, 0x8B) ->
+                    MagicFileSignature("GZIP Archive", listOf("gz"), "application/gzip", hex)
+                hasPrefix(0x49, 0x44, 0x33) || hasPrefix(0xFF, 0xFB) || hasPrefix(0xFF, 0xF3) ->
+                    MagicFileSignature("MP3 Audio", listOf("mp3"), "audio/mpeg", hex)
+                hasPrefix(0x4F, 0x67, 0x67, 0x53) ->
+                    MagicFileSignature("OGG Audio/Media", listOf("ogg", "oga"), "audio/ogg", hex)
+                hasPrefix(0x66, 0x4C, 0x61, 0x43) ->
+                    MagicFileSignature("FLAC Audio", listOf("flac"), "audio/flac", hex)
+                bytes.size >= 12 && bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
+                    bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte() ->
+                    MagicFileSignature("ISO Base Media (MP4 / M4A)", listOf("mp4", "m4a", "mov"), "video/mp4", hex)
+                hasPrefix(0x1A, 0x45, 0xDF, 0xA3) ->
+                    MagicFileSignature("Matroska / WebM Video", listOf("mkv", "webm"), "video/webm", hex)
+                hasPrefix(0x53, 0x51, 0x4C, 0x69, 0x74, 0x65) ->
+                    MagicFileSignature("SQLite 3 Database", listOf("db", "sqlite"), "application/x-sqlite3", hex)
+                hasPrefix(0x7F, 0x45, 0x4C, 0x46) ->
+                    MagicFileSignature("ELF Executable / Shared Lib", listOf("so", "elf"), "application/x-elf", hex)
+                else -> {
+                    val sampleText = bytes.toString(Charsets.UTF_8).trimStart()
+                    when {
+                        sampleText.startsWith("<svg", ignoreCase = true) ->
+                            MagicFileSignature("SVG Vector Image", listOf("svg"), "image/svg+xml", hex)
+                        sampleText.startsWith("<!DOCTYPE html", ignoreCase = true) || sampleText.startsWith("<html", ignoreCase = true) ->
+                            MagicFileSignature("HTML Document", listOf("html", "htm"), "text/html", hex)
+                        sampleText.startsWith("<?xml", ignoreCase = true) ->
+                            MagicFileSignature("XML Document", listOf("xml"), "text/xml", hex)
+                        sampleText.startsWith("{") || sampleText.startsWith("[") ->
+                            MagicFileSignature("JSON / Text Data", listOf("json", "txt"), "application/json", hex)
+                        bytes.isNotEmpty() && bytes.all { b ->
+                            val u = b.toInt() and 0xFF
+                            u == 9 || u == 10 || u == 13 || u >= 32
+                        } -> MagicFileSignature("Plain Text (ASCII/UTF-8)", listOf("txt", "csv", "md"), "text/plain", hex)
+                        else -> MagicFileSignature("Unknown Binary", emptyList(), "application/octet-stream", hex)
+                    }
+                }
             }
         }
 

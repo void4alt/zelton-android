@@ -364,5 +364,21 @@ class ImageToolsTest {
         }
         val leftoverOutputs = saf.outputExportDir().listFiles().orEmpty()
         assertFalse("Partial output file should be deleted on cancellation", leftoverOutputs.any { it.name.contains("images_to_pdf") })
+
+        // Batch support on compress, watermark, metadata
+        val batchCompress = ImageCompressTool(saf).execute(
+            ToolExecutionRequest(inputUris = listOf(pngUri, jpgUri), options = mapOf("format" to "JPEG", "quality" to "70"))
+        ) as ToolExecutionResult.FileOutput
+        assertEquals(2, batchCompress.files.size)
+
+        val batchWm = WatermarkTool(saf).execute(
+            ToolExecutionRequest(inputUris = listOf(pngUri, jpgUri), options = mapOf("text" to "Zelton"))
+        ) as ToolExecutionResult.FileOutput
+        assertEquals(2, batchWm.files.size)
+
+        val batchMeta = ImageMetadataTool(saf).execute(
+            ToolExecutionRequest(inputUris = listOf(jpgUri, pngUri), options = mapOf("stripExif" to "true"))
+        ) as ToolExecutionResult.FileOutput
+        assertEquals(2, batchMeta.files.size)
     }
 }

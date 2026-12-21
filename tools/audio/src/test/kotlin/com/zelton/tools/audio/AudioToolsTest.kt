@@ -46,7 +46,7 @@ class AudioToolsTest {
             val decoded = ShortArray(samples.size)
             ByteBuffer.wrap(bytes, 44, dataBytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(decoded)
             assertEquals(samples.toList(), decoded.toList())
-            assertEquals(6, AudioDescriptors.all.size)
+            assertEquals(10, AudioDescriptors.all.size)
         } finally {
             out.delete()
         }

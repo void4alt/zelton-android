@@ -156,7 +156,82 @@ object VideoDescriptors {
         actionLabel = "Extract GIF Frames"
     )
 
-    val all = listOf(compress, trim, convert, metadata, thumbnail, videoToGif, gifFrames)
+    val videoGifPro = ToolDefinition(
+        id = "video_gif_pro",
+        name = "Video to GIF Converter",
+        shortDescription = "Convert video segments to custom-width, high-FPS animated GIFs",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "gif", "convert", "fps", "clip"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 18,
+        addedOrder = 181,
+        supportedExtensions = listOf("mp4", "mov", "webm"),
+        options = listOf(
+            ToolOption.SelectOption("widthPx", "GIF Width", listOf("240 px", "360 px", "480 px"), "360 px"),
+            ToolOption.TextOption("startSec", "Start Time (sec)", "0", "0"),
+            ToolOption.SliderOption("durationSec", "Clip Duration", 1f, 8f, 1f, 3f, " s"),
+            ToolOption.SliderOption("fps", "Frame Rate", 4f, 15f, 1f, 10f, " fps")
+        ),
+        actionLabel = "Convert Video to GIF"
+    )
+
+    val subtitleExtractor = ToolDefinition(
+        id = "video_subtitle_extractor",
+        name = "Video Subtitle Extractor",
+        shortDescription = "Extract embedded timed-text / SRT / WebVTT subtitle tracks from video",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "subtitle", "srt", "vtt", "captions"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 32,
+        addedOrder = 182,
+        supportedExtensions = listOf("mp4", "mkv", "mov", "webm"),
+        options = listOf(
+            ToolOption.SelectOption("format", "Output Format", listOf("SRT", "WebVTT"), "SRT")
+        ),
+        actionLabel = "Extract Subtitles"
+    )
+
+    val frameCapture = ToolDefinition(
+        id = "video_frame_capture",
+        name = "Video Frame Capture",
+        shortDescription = "Capture full-resolution PNG stills at exact second timestamps",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "frame", "capture", "screenshot", "timestamp"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 23,
+        addedOrder = 183,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        options = listOf(
+            ToolOption.TextOption("timestamps", "Timestamps in seconds (comma-separated)", "0.2, 0.8, 1.5", "0.2, 0.8")
+        ),
+        actionLabel = "Capture Frames"
+    )
+
+    val aspectRatio = ToolDefinition(
+        id = "video_aspect_ratio",
+        name = "Video Aspect Ratio Converter",
+        shortDescription = "Reframe videos for 16:9, 9:16 Reels/Shorts, 1:1 Square or 4:5 Portrait",
+        category = ToolCategory.VIDEO,
+        tags = listOf("video", "aspect ratio", "reels", "shorts", "16:9", "9:16"),
+        inputType = ToolInputType.VIDEO,
+        outputType = ToolOutputType.VIDEO,
+        popularRank = 19,
+        addedOrder = 184,
+        supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
+        options = listOf(
+            ToolOption.SelectOption("ratio", "Target Aspect Ratio", listOf("9:16 Vertical (Shorts/Reels)", "16:9 Landscape", "1:1 Square", "4:5 Portrait"), "9:16 Vertical (Shorts/Reels)"),
+            ToolOption.SelectOption("layout", "Framing", listOf("Fit (Letterbox)", "Center Crop (Fill)"), "Fit (Letterbox)")
+        ),
+        actionLabel = "Convert Aspect Ratio"
+    )
+
+    val all = listOf(
+        compress, trim, convert, metadata, thumbnail, videoToGif, gifFrames,
+        videoGifPro, subtitleExtractor, frameCapture, aspectRatio
+    )
 }
 
 @OptIn(UnstableApi::class)

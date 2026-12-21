@@ -40,11 +40,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -127,6 +130,8 @@ fun HomeScreen(
     onOpenTool: (toolId: String, initialUri: String?) -> Unit,
     onOpenCategory: (ToolCategory) -> Unit,
     onOpenExplore: () -> Unit,
+    onOpenStudentHub: () -> Unit = {},
+    onOpenDevCenter: () -> Unit = {},
     incomingFileUri: String? = null,
     onConsumeIncomingFile: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
@@ -375,7 +380,7 @@ fun HomeScreen(
                         ZeltonSearchBar(
                             query = state.searchQuery,
                             onQueryChange = viewModel::onSearchQueryChange,
-                            placeholder = "Search 100+ tools...",
+                            placeholder = "Search ${state.totalToolCount} tools...",
                             showGoAction = true,
                             onSearch = {
                                 viewModel.onSearchSubmitted()
@@ -508,6 +513,40 @@ fun HomeScreen(
                             onImportFile = { filePicker.launch(arrayOf("*/*")) },
                             onExploreAll = onOpenExplore
                         )
+                    }
+
+                    item(key = "flagship_hubs") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            PixelQuickActionTile(
+                                label = "Student Hub",
+                                icon = Icons.Rounded.School,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                onClick = onOpenStudentHub
+                            )
+                            PixelQuickActionTile(
+                                label = "Dev Center",
+                                icon = Icons.Rounded.Code,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                onClick = onOpenDevCenter
+                            )
+                            PixelQuickActionTile(
+                                label = "GPS Studio",
+                                icon = Icons.Rounded.LocationOn,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                onClick = { onOpenTool("gps_geotag_live", null) }
+                            )
+                        }
                     }
 
                     if (state.favoriteTools.isNotEmpty()) {

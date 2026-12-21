@@ -21,9 +21,9 @@ import java.io.File
 class UtilityToolsTest {
 
     @Test
-    fun utilityDescriptorsCountIsTen() {
-        assertEquals(10, UtilityDescriptors.all.size)
-        assertEquals(10, UtilityDescriptors.all.map { it.id }.toSet().size)
+    fun utilityDescriptorsCountIsFifteen() {
+        assertEquals(15, UtilityDescriptors.all.size)
+        assertEquals(15, UtilityDescriptors.all.map { it.id }.toSet().size)
     }
 
     @Test

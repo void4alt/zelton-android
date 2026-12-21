@@ -31,20 +31,24 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -53,6 +57,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,10 +100,12 @@ import com.zelton.designsystem.components.ZeltonFileItem
 import com.zelton.designsystem.components.ZeltonFilePicker
 import com.zelton.designsystem.components.ZeltonLoadingIndicator
 import com.zelton.designsystem.components.ZeltonLoadingState
+import com.zelton.designsystem.components.ZeltonOutlinedButton
 import com.zelton.designsystem.components.ZeltonPrimaryButton
 import com.zelton.designsystem.components.ZeltonSlider
 import com.zelton.designsystem.components.ZeltonSnackbarHost
 import com.zelton.designsystem.components.ZeltonTextButton
+import com.zelton.designsystem.components.ZeltonToolCompactRow
 import com.zelton.designsystem.components.ZeltonTopBar
 import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
@@ -111,9 +119,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolScreen(
     onBack: () -> Unit,
+    onOpenTool: (String) -> Unit = {},
     viewModel: ToolViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,6 +162,7 @@ fun ToolScreen(
         )
     }
     var inspectedFile by remember { mutableStateOf<GeneratedFile?>(null) }
+    var showInfoSheet by rememberSaveable(def.id) { mutableStateOf(false) }
     var showBatchFolderDialog by rememberSaveable(def.id) { mutableStateOf(false) }
     var pendingFolderFiles by remember(def.id) { mutableStateOf<List<GeneratedFile>>(emptyList()) }
     var folderNameInput by rememberSaveable(def.id) { mutableStateOf("zelton_extracted") }
@@ -298,6 +309,14 @@ fun ToolScreen(
         }
     }
 
+    val handleDownloadAllAsZip: (List<GeneratedFile>) -> Unit = { files ->
+        if (files.isNotEmpty()) {
+            viewModel.prepareZipDownload(files, "zelton_${def.id}_bundle.zip") { zipFile ->
+                createExportDoc.launch(zipFile.displayName)
+            }
+        }
+    }
+
     val handleSaveAllToNewFolder: (List<GeneratedFile>) -> Unit = { files ->
         if (files.isNotEmpty()) {
             val optionFolderName = state.options["folderName"]?.trim().orEmpty()
@@ -345,6 +364,13 @@ fun ToolScreen(
                 subtitle = def.category.displayName,
                 onBack = onBack,
                 actions = {
+                    IconButton(onClick = { showInfoSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = "Tool Info",
+                            tint = colors.textSecondary
+                        )
+                    }
                     IconButton(onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.toggleFavorite()
@@ -403,6 +429,36 @@ fun ToolScreen(
                                 "qr_scanner" -> QrScannerPanel(
                                     onShowMessage = { msg -> showMessage(msg, false) }
                                 )
+                                "gps_geotag_studio" -> GpsGeotagStudioPanel(
+                                    initialToolId = def.id,
+                                    offlineOnlyMode = state.offlineOnlyMode,
+                                    initialSelectedUri = state.selectedFiles.firstOrNull()?.uriString,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it },
+                                    onShowMessage = showMessage
+                                )
+                                "signature_pad" -> SignaturePadPanel(
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "audio_recorder" -> AudioRecorderPanel(
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "html_preview" -> HtmlPreviewPanel(
+                                    initialSample = def.sampleInput.orEmpty()
+                                )
+                                "js_playground" -> JsPlaygroundPanel(
+                                    initialSample = def.sampleInput.orEmpty()
+                                )
+                                "sql_playground" -> SqlPlaygroundPanel(
+                                    initialSample = def.sampleInput.orEmpty()
+                                )
+                                "pomodoro_timer" -> PomodoroPanel()
+                                "flashcard_quiz" -> FlashcardQuizPanel()
                             }
                         }
                     }
@@ -412,13 +468,16 @@ fun ToolScreen(
                     imageCompressToolItems(
                         def = def,
                         state = state,
-                        onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                        onPickImage = { multiFilePicker.launch(arrayOf("image/*")) },
+                        onRemoveFile = viewModel::removeInputFile,
                         onOptionChanged = viewModel::onOptionChanged,
                         onRunNow = viewModel::runNow,
                         onReset = handleReset,
                         onSaveFile = handleSaveFile,
                         onShareFile = handleShareFile,
-                        onViewFile = { inspectedFile = it }
+                        onViewFile = { inspectedFile = it },
+                        onSaveAllToNewFolder = handleSaveAllToNewFolder,
+                        onDownloadAllAsZip = handleDownloadAllAsZip
                     )
                 }
 
@@ -507,7 +566,8 @@ fun ToolScreen(
                         onSaveFile = handleSaveFile,
                         onShareFile = handleShareFile,
                         onViewFile = { inspectedFile = it },
-                        onSaveAllToNewFolder = handleSaveAllToNewFolder
+                        onSaveAllToNewFolder = handleSaveAllToNewFolder,
+                        onDownloadAllAsZip = handleDownloadAllAsZip
                     )
                 }
             }
@@ -586,6 +646,64 @@ fun ToolScreen(
             }
         )
     }
+
+    if (showInfoSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showInfoSheet = false },
+            containerColor = colors.surfaceCard,
+            contentColor = colors.textPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ZeltonSpacing.xl, vertical = ZeltonSpacing.sm)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.md)
+            ) {
+                Text(def.name, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Text(def.shortDescription, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                if (def.usageGuide.isNotBlank()) {
+                    ZeltonCard(elevated = false) {
+                        Text("How to use", style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent)
+                        Spacer(Modifier.height(4.dp))
+                        Text(def.usageGuide, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                    }
+                }
+                ZeltonCard(elevated = false) {
+                    Text("Specifications", style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Category: ${def.category.displayName}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    Text("Input: ${def.inputType.name} → Output: ${def.outputType.name}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    if (def.supportedFormatsLabel.isNotBlank()) {
+                        Text(def.supportedFormatsLabel, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    } else if (def.supportedExtensions.isNotEmpty()) {
+                        Text("Supported Extensions: ${def.supportedExtensions.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                    Text(
+                        text = if (def.requiresNetwork) "Optional network features (respects Offline-only mode)" else "100% On-Device · Zero network uploads",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.success
+                    )
+                }
+                if (state.relatedTools.isNotEmpty()) {
+                    Text("Related Tools", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    state.relatedTools.forEach { rel ->
+                        ZeltonToolCompactRow(
+                            title = rel.name,
+                            description = rel.shortDescription,
+                            categoryId = rel.category.id,
+                            onClick = {
+                                showInfoSheet = false
+                                onOpenTool(rel.id)
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(ZeltonSpacing.lg))
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -651,7 +769,8 @@ private fun LazyListScope.standardToolItems(
     onSaveFile: (GeneratedFile) -> Unit,
     onShareFile: (GeneratedFile) -> Unit,
     onViewFile: (GeneratedFile) -> Unit,
-    onSaveAllToNewFolder: (List<GeneratedFile>) -> Unit
+    onSaveAllToNewFolder: (List<GeneratedFile>) -> Unit,
+    onDownloadAllAsZip: (List<GeneratedFile>) -> Unit
 ) {
     // Item 1: Input section
     if (def.inputType == ToolInputType.TEXT) {
@@ -742,6 +861,7 @@ private fun LazyListScope.standardToolItems(
             }
             val isMulti = def.inputType == ToolInputType.MULTI_IMAGE ||
                 def.inputType == ToolInputType.MULTI_PDF ||
+                def.inputType == ToolInputType.MULTI_FILE ||
                 (def.inputType == ToolInputType.FILE && def.id != "files_inspector")
 
             val pickerItems = state.selectedFiles.mapIndexed { idx, file ->
@@ -1120,18 +1240,28 @@ private fun LazyListScope.standardToolItems(
                             color = colors.textPrimary
                         )
                     }
-                    if (res.files.size > 1 || (def.id == "files_zip" && state.options["operation"] == "extract" && res.files.isNotEmpty())) {
+                    if (res.files.size > 1 || (def.id == "files_zip" && state.options["mode"] == "Extract ZIP" && res.files.isNotEmpty())) {
                         Spacer(Modifier.height(ZeltonSpacing.md))
-                        ZeltonPrimaryButton(
-                            text = if (def.id == "files_zip") {
-                                "Extract to New Folder (${res.files.size})"
-                            } else {
-                                "Save All to New Folder (${res.files.size})"
-                            },
-                            onClick = { onSaveAllToNewFolder(res.files) },
-                            leadingIcon = Icons.Rounded.CreateNewFolder,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)) {
+                            ZeltonPrimaryButton(
+                                text = if (def.id == "files_zip") {
+                                    "Extract to New Folder (${res.files.size})"
+                                } else {
+                                    "Save All to New Folder (${res.files.size})"
+                                },
+                                onClick = { onSaveAllToNewFolder(res.files) },
+                                leadingIcon = Icons.Rounded.CreateNewFolder,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (res.files.size > 1) {
+                                ZeltonOutlinedButton(
+                                    text = "Download All as ZIP (${res.files.size})",
+                                    onClick = { onDownloadAllAsZip(res.files) },
+                                    leadingIcon = Icons.Rounded.FolderZip,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
                     }
                     if (res.files.size == 1) {
                         val file = res.files.first()

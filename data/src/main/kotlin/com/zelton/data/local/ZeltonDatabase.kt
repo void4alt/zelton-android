@@ -41,6 +41,16 @@ data class RecentFileEntity(
     val lastOpenedMillis: Long
 )
 
+@Entity(tableName = "student_items")
+data class StudentItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val title: String,
+    val payloadJson: String,
+    val dueAtMillis: Long?,
+    val updatedAtMillis: Long
+)
+
 @Dao
 interface WorkspaceDao {
     @Query("SELECT toolId FROM favorites ORDER BY addedAtMillis DESC")
@@ -89,16 +99,36 @@ interface WorkspaceDao {
     suspend fun clearFavorites()
 }
 
+@Dao
+interface StudentDao {
+    @Query("SELECT * FROM student_items ORDER BY COALESCE(dueAtMillis, 9223372036854775807) ASC, updatedAtMillis DESC")
+    fun observeAll(): Flow<List<StudentItemEntity>>
+
+    @Query("SELECT * FROM student_items WHERE kind = :kind ORDER BY COALESCE(dueAtMillis, 9223372036854775807) ASC, updatedAtMillis DESC")
+    fun observeByKind(kind: String): Flow<List<StudentItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: StudentItemEntity): Long
+
+    @Query("DELETE FROM student_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM student_items WHERE kind = :kind")
+    suspend fun clearKind(kind: String)
+}
+
 @Database(
     entities = [
         FavoriteEntity::class,
         RecentToolEntity::class,
         HistoryEntity::class,
-        RecentFileEntity::class
+        RecentFileEntity::class,
+        StudentItemEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ZeltonDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
+    abstract fun studentDao(): StudentDao
 }

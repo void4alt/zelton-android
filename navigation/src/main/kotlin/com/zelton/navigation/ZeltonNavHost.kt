@@ -66,6 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -92,7 +99,10 @@ import com.zelton.designsystem.dimensions.ZeltonSpacing
 import com.zelton.designsystem.theme.ZeltonTheme
 import com.zelton.domain.model.ToolCategory
 import com.zelton.feature.explore.ExploreScreen
+import com.zelton.feature.home.DevCenterScreen
 import com.zelton.feature.home.HomeScreen
+import com.zelton.feature.home.QuickSearchCommandDialog
+import com.zelton.feature.home.StudentHubScreen
 import com.zelton.feature.library.LibraryScreen
 import com.zelton.feature.settings.SettingsScreen
 import com.zelton.feature.tool.ToolScreen
@@ -102,6 +112,8 @@ object ZeltonRoutes {
     const val EXPLORE = "explore?category={category}"
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
+    const val STUDENT_HUB = "hub/student"
+    const val DEV_CENTER = "hub/developer"
     const val TOOL = "tool/{toolId}?initialUri={initialUri}"
 
     fun explore(category: ToolCategory? = null): String =
@@ -122,7 +134,7 @@ private fun routeOrder(route: String?): Int = when {
     route.startsWith("explore") -> 1
     route.startsWith("library") -> 2
     route.startsWith("settings") -> 3
-    route.startsWith("tool/") -> 4
+    route.startsWith("tool/") || route.startsWith("hub/") -> 4
     else -> 0
 }
 
@@ -171,7 +183,8 @@ fun ZeltonNavHost(
     onCompleteOnboarding: () -> Unit,
     appVersionName: String,
     incomingFileUri: String? = null,
-    onConsumeIncomingFile: () -> Unit = {}
+    onConsumeIncomingFile: () -> Unit = {},
+    quickSearchToggleNonce: Int = 0
 ) {
     val reducedMotion = rememberReducedMotionEnabled()
 
@@ -219,7 +232,14 @@ fun ZeltonNavHost(
     val selectedId = remember(currentRoute, destinations) {
         destinations.firstOrNull { currentRoute.startsWith(it.id) }?.id ?: "home"
     }
-    val showNavChrome = !currentRoute.startsWith("tool/")
+    val showNavChrome = !currentRoute.startsWith("tool/") && !currentRoute.startsWith("hub/")
+    var showQuickSearch by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(quickSearchToggleNonce) {
+        if (quickSearchToggleNonce > 0) {
+            showQuickSearch = !showQuickSearch
+        }
+    }
 
     LaunchedEffect(incomingFileUri) {
         if (!incomingFileUri.isNullOrBlank() && !currentRoute.startsWith("home")) {
@@ -251,7 +271,21 @@ fun ZeltonNavHost(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    event.key == Key.K &&
+                    (event.isCtrlPressed || event.isMetaPressed)
+                ) {
+                    showQuickSearch = !showQuickSearch
+                    true
+                } else {
+                    false
+                }
+            }
+    ) {
         val useRail = maxWidth >= 600.dp
 
         ZeltonPixelBackground {
@@ -397,8 +431,30 @@ fun ZeltonNavHost(
                                 onOpenExplore = {
                                     navigateToTab("explore")
                                 },
+                                onOpenStudentHub = {
+                                    navController.navigate(ZeltonRoutes.STUDENT_HUB)
+                                },
+                                onOpenDevCenter = {
+                                    navController.navigate(ZeltonRoutes.DEV_CENTER)
+                                },
                                 incomingFileUri = incomingFileUri,
                                 onConsumeIncomingFile = onConsumeIncomingFile
+                            )
+                        }
+                        composable(ZeltonRoutes.STUDENT_HUB) {
+                            StudentHubScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenTool = { toolId ->
+                                    navController.navigate(ZeltonRoutes.tool(toolId))
+                                }
+                            )
+                        }
+                        composable(ZeltonRoutes.DEV_CENTER) {
+                            DevCenterScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenTool = { toolId ->
+                                    navController.navigate(ZeltonRoutes.tool(toolId))
+                                }
                             )
                         }
                         composable(
@@ -439,11 +495,25 @@ fun ZeltonNavHost(
                                 }
                             )
                         ) {
-                            ToolScreen(onBack = { navController.popBackStack() })
+                            ToolScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenTool = { toolId ->
+                                    navController.navigate(ZeltonRoutes.tool(toolId))
+                                }
+                            )
                         }
                     }
                 }
             }
+        }
+
+        if (showQuickSearch) {
+            QuickSearchCommandDialog(
+                onDismiss = { showQuickSearch = false },
+                onOpenTool = { toolId ->
+                    navController.navigate(ZeltonRoutes.tool(toolId))
+                }
+            )
         }
     }
 }

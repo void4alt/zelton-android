@@ -2,6 +2,8 @@ package com.zelton.domain.repository
 
 import com.zelton.domain.model.HistoryRecord
 import com.zelton.domain.model.RecentFileRecord
+import com.zelton.domain.model.StudentItemKind
+import com.zelton.domain.model.StudentItemRecord
 import com.zelton.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 
@@ -16,6 +18,13 @@ interface WorkspaceRepository {
     suspend fun recordRecentFile(file: RecentFileRecord)
     suspend fun clearHistory()
     suspend fun clearAllWorkspaceData()
+}
+
+interface StudentRepository {
+    fun observeItems(kind: StudentItemKind? = null): Flow<List<StudentItemRecord>>
+    suspend fun upsertItem(item: StudentItemRecord): Long
+    suspend fun deleteItem(id: Long)
+    suspend fun clearKind(kind: StudentItemKind)
 }
 
 data class UserPreferences(

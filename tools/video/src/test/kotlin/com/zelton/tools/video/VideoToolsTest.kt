@@ -19,9 +19,9 @@ import java.io.File
 class VideoToolsTest {
 
     @Test
-    fun videoDescriptorsCountIsSeven() {
-        assertEquals(7, VideoDescriptors.all.size)
-        assertEquals(7, VideoDescriptors.all.map { it.id }.toSet().size)
+    fun videoDescriptorsCountIsEleven() {
+        assertEquals(11, VideoDescriptors.all.size)
+        assertEquals(11, VideoDescriptors.all.map { it.id }.toSet().size)
     }
 
     @Test

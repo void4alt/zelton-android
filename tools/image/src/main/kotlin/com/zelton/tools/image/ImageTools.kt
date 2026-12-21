@@ -45,42 +45,44 @@ object ImageDescriptors {
         shortDescription = "Compress JPEG or WebP images locally with quality slider & byte delta",
         category = ToolCategory.IMAGE,
         tags = listOf("image", "compress", "optimize", "jpeg", "webp"),
-        inputType = ToolInputType.IMAGE,
-        outputType = ToolOutputType.IMAGE,
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 1,
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("format", "Output Format", listOf("JPEG", "WEBP"), "JPEG"),
             ToolOption.SliderOption("quality", "Quality", 10f, 100f, 5f, 75f, "%")
         ),
-        actionLabel = "Compress Image"
+        actionLabel = "Compress Images",
+        supportsBatch = true
     )
 
     val convert = ToolDefinition(
         id = "image_convert",
         name = "Image Converter",
-        shortDescription = "Convert images between JPEG, PNG and WebP formats on-device",
+        shortDescription = "Batch convert images between JPEG, PNG and WebP formats on-device",
         category = ToolCategory.IMAGE,
-        tags = listOf("image", "convert", "png", "jpg", "webp"),
-        inputType = ToolInputType.IMAGE,
-        outputType = ToolOutputType.IMAGE,
+        tags = listOf("image", "convert", "png", "jpg", "webp", "batch"),
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 2,
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp", "bmp"),
         options = listOf(
             ToolOption.SelectOption("format", "Target Format", listOf("PNG", "JPEG", "WEBP"), "PNG"),
             ToolOption.SliderOption("quality", "Quality (JPEG/WEBP)", 20f, 100f, 5f, 90f, "%")
         ),
-        actionLabel = "Convert Image"
+        actionLabel = "Convert Images",
+        supportsBatch = true
     )
 
     val resize = ToolDefinition(
         id = "image_resize",
         name = "Image Resizer",
-        shortDescription = "Resize image dimensions with optional aspect-ratio lock",
+        shortDescription = "Batch resize image dimensions with optional aspect-ratio lock",
         category = ToolCategory.IMAGE,
-        tags = listOf("image", "resize", "scale", "dimensions"),
-        inputType = ToolInputType.IMAGE,
-        outputType = ToolOutputType.IMAGE,
+        tags = listOf("image", "resize", "scale", "dimensions", "batch"),
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 9,
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
@@ -88,7 +90,8 @@ object ImageDescriptors {
             ToolOption.TextOption("height", "Target Height (px, blank = auto)", "Auto", ""),
             ToolOption.ToggleOption("keepAspect", "Preserve aspect ratio", true)
         ),
-        actionLabel = "Resize Image"
+        actionLabel = "Resize Images",
+        supportsBatch = true
     )
 
     val crop = ToolDefinition(
@@ -190,8 +193,8 @@ object ImageDescriptors {
         shortDescription = "Overlay custom text watermarks with opacity and placement",
         category = ToolCategory.IMAGE,
         tags = listOf("image", "watermark", "copyright"),
-        inputType = ToolInputType.IMAGE,
-        outputType = ToolOutputType.IMAGE,
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 28,
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
@@ -199,7 +202,8 @@ object ImageDescriptors {
             ToolOption.SelectOption("position", "Position", listOf("Bottom Right", "Center", "Bottom Left"), "Bottom Right"),
             ToolOption.SliderOption("opacity", "Opacity", 15f, 100f, 5f, 55f, "%")
         ),
-        actionLabel = "Add Watermark"
+        actionLabel = "Add Watermark",
+        supportsBatch = true
     )
 
     val metadata = ToolDefinition(
@@ -208,14 +212,15 @@ object ImageDescriptors {
         shortDescription = "Inspect EXIF camera tags or strip metadata for privacy",
         category = ToolCategory.IMAGE,
         tags = listOf("image", "exif", "metadata", "privacy"),
-        inputType = ToolInputType.IMAGE,
+        inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.TEXT,
         popularRank = 18,
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.ToggleOption("stripExif", "Export metadata-clean copy", false)
         ),
-        actionLabel = "Inspect EXIF"
+        actionLabel = "Inspect EXIF",
+        supportsBatch = true
     )
 
     val colorExtract = ToolDefinition(
@@ -374,10 +379,194 @@ object ImageDescriptors {
         actionLabel = "Remove Background"
     )
 
+    val handwritingPreview = ToolDefinition(
+        id = "image_handwriting_preview",
+        name = "Handwriting Font Previewer",
+        shortDescription = "Render notes in cursive/serif/monospace styles on lined or cream paper PNG",
+        category = ToolCategory.IMAGE,
+        tags = listOf("handwriting", "font", "notes", "paper", "design"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 27,
+        addedOrder = 157,
+        sampleInput = "Physics Notes — Ch. 4\nWork Done = F · d · cos(theta)\nAlways verify SI units before substituting!",
+        options = listOf(
+            ToolOption.SelectOption("style", "Script Style", listOf("Cursive Script", "Classic Serif", "Clean Sans", "Monospace Lab"), "Cursive Script"),
+            ToolOption.SelectOption("paper", "Paper Background", listOf("Ruled Notebook", "Cream Parchment", "Grid Paper", "Plain White"), "Ruled Notebook"),
+            ToolOption.SelectOption("ink", "Ink Color", listOf("Blue Pen", "Black Ink", "Sepia Ink"), "Blue Pen")
+        ),
+        actionLabel = "Render Handwriting PNG"
+    )
+
+    val signatureCreator = ToolDefinition(
+        id = "image_signature_creator",
+        name = "Signature Creator",
+        shortDescription = "Draw a crisp digital signature on canvas and export transparent PNG or SVG",
+        category = ToolCategory.IMAGE,
+        tags = listOf("signature", "sign", "draw", "transparent", "png"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 13,
+        addedOrder = 158,
+        specialUiKey = "signature_pad",
+        options = listOf(
+            ToolOption.TextOption("typedName", "Fallback Text Signature (if canvas empty)", "A. Kulkarni", "A. Kulkarni"),
+            ToolOption.SelectOption("ink", "Ink Color", listOf("Black", "Navy Blue", "Honey Amber"), "Black")
+        ),
+        actionLabel = "Export Signature PNG"
+    )
+
+    val idPhoto = ToolDefinition(
+        id = "image_id_photo",
+        name = "ID Photo Maker",
+        shortDescription = "Crop & format ID photos (35×45mm, College ID, Admit Card) at 300 DPI",
+        category = ToolCategory.IMAGE,
+        tags = listOf("id photo", "student", "admit card", "300dpi", "crop"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 19,
+        addedOrder = 159,
+        supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
+        options = listOf(
+            ToolOption.SelectOption("preset", "ID Size Preset", listOf("35×45 mm (413×531 px)", "25×35 mm (295×413 px)", "1×1 in Square (300×300 px)"), "35×45 mm (413×531 px)"),
+            ToolOption.SelectOption("bg", "Border / Backdrop", listOf("White", "Light Blue", "Light Gray"), "White")
+        ),
+        actionLabel = "Create ID Photo"
+    )
+
+    val passportPhoto = ToolDefinition(
+        id = "image_passport_photo",
+        name = "Passport Photo Resizer",
+        shortDescription = "Generate US (2×2 in), India/Schengen/UK (35×45 mm) passport photos & 4×6 print sheets",
+        category = ToolCategory.IMAGE,
+        tags = listOf("passport", "visa", "photo", "2x2", "35x45"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 14,
+        addedOrder = 160,
+        supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
+        options = listOf(
+            ToolOption.SelectOption("standard", "Country Standard", listOf("US 2×2 in (600×600 px)", "India / UK / EU 35×45 mm (413×531 px)", "China 33×48 mm (390×567 px)"), "India / UK / EU 35×45 mm (413×531 px)"),
+            ToolOption.ToggleOption("printSheet", "Also generate 4×6 inch printable sheet", true)
+        ),
+        actionLabel = "Generate Passport Photo"
+    )
+
+    val dpiCalc = ToolDefinition(
+        id = "image_dpi_calc",
+        name = "Image DPI Calculator",
+        shortDescription = "Compute print dimensions from pixels & DPI, or required pixels for print size",
+        category = ToolCategory.IMAGE,
+        tags = listOf("dpi", "ppi", "print", "resolution", "inches"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 34,
+        addedOrder = 161,
+        options = listOf(
+            ToolOption.TextOption("widthPx", "Image Width (px)", "2400", "2400"),
+            ToolOption.TextOption("heightPx", "Image Height (px)", "3000", "3000"),
+            ToolOption.TextOption("dpi", "Target Print DPI", "300", "300")
+        ),
+        actionLabel = "Calculate Print Size"
+    )
+
+    val aspectRatio = ToolDefinition(
+        id = "image_aspect_ratio",
+        name = "Image Aspect Ratio Calculator",
+        shortDescription = "Reduce dimensions to exact aspect ratio and compute scaled width/height",
+        category = ToolCategory.IMAGE,
+        tags = listOf("aspect ratio", "16:9", "resolution", "scale"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 37,
+        addedOrder = 162,
+        options = listOf(
+            ToolOption.TextOption("width", "Width", "1920", "1920"),
+            ToolOption.TextOption("height", "Height", "1080", "1080"),
+            ToolOption.TextOption("newWidth", "Scale to Target Width (optional)", "1280", "1280")
+        ),
+        actionLabel = "Calculate Ratio"
+    )
+
+    val faviconGen = ToolDefinition(
+        id = "image_favicon_gen",
+        name = "Favicon Generator",
+        shortDescription = "Generate 16, 32, 48, 180 & 192px web favicons + ICO file from any logo image",
+        category = ToolCategory.IMAGE,
+        tags = listOf("favicon", "ico", "web", "icon", "bundle"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 23,
+        addedOrder = 163,
+        supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
+        actionLabel = "Generate Favicons",
+        supportsBatch = true
+    )
+
+    val appIconGen = ToolDefinition(
+        id = "image_app_icon_gen",
+        name = "App Icon Generator",
+        shortDescription = "Generate Android mdpi..xxxhdpi & Play Store 512px icon PNGs in one bundle",
+        category = ToolCategory.IMAGE,
+        tags = listOf("app icon", "android", "mipmap", "512px", "launcher"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 25,
+        addedOrder = 164,
+        supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
+        options = listOf(
+            ToolOption.ToggleOption("rounded", "Apply rounded icon mask", false)
+        ),
+        actionLabel = "Generate App Icons",
+        supportsBatch = true
+    )
+
+    val socialResizer = ToolDefinition(
+        id = "image_social_resizer",
+        name = "Social Media Post Resizer",
+        shortDescription = "Resize images for Instagram, YouTube Thumbnail, LinkedIn & X with fit or crop",
+        category = ToolCategory.IMAGE,
+        tags = listOf("social", "instagram", "youtube", "thumbnail", "resize"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 17,
+        addedOrder = 165,
+        supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
+        options = listOf(
+            ToolOption.SelectOption("preset", "Platform Preset", listOf("Instagram Square (1080×1080)", "Instagram Portrait (1080×1350)", "Instagram Story / Reel (1080×1920)", "YouTube Thumbnail (1280×720)", "LinkedIn Link (1200×627)", "X / Twitter Post (1600×900)"), "YouTube Thumbnail (1280×720)"),
+            ToolOption.SelectOption("fitMode", "Fit Mode", listOf("Center Crop (Fill)", "Fit with Padding"), "Center Crop (Fill)")
+        ),
+        actionLabel = "Resize for Social"
+    )
+
+    val certificateGen = ToolDefinition(
+        id = "image_certificate_gen",
+        name = "Certificate Generator",
+        shortDescription = "Generate an elegant landscape achievement certificate in PDF & PNG locally",
+        category = ToolCategory.IMAGE,
+        tags = listOf("certificate", "award", "student", "pdf", "design"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.MULTI_IMAGE,
+        popularRank = 29,
+        addedOrder = 166,
+        options = listOf(
+            ToolOption.TextOption("recipient", "Recipient Name", "Aarav Kulkarni", "Aarav Kulkarni"),
+            ToolOption.TextOption("title", "Certificate Title", "Certificate of Achievement", "Certificate of Achievement"),
+            ToolOption.TextOption("reason", "Awarded For", "Completing Kotlin & Android Studio Workshop", "Completing the Kotlin & Mobile Engineering Workshop"),
+            ToolOption.TextOption("issuer", "Issuer / Organization", "Zelton Academy", "Zelton Academy"),
+            ToolOption.TextOption("date", "Date", "2026-12-21", "2026-12-21")
+        ),
+        actionLabel = "Generate Certificate"
+    )
+
     val all = listOf(
         compress, convert, resize, crop, rotate, flip, filters, grayscale, sepia,
         watermark, metadata, colorExtract, palette, pixelate, blur, sharpen,
-        meme, stitch, contactSheet, imageToPdf, bgRemove
+        meme, stitch, contactSheet, imageToPdf, bgRemove,
+        handwritingPreview, signatureCreator, idPhoto, passportPhoto, dpiCalc,
+        aspectRatio, faviconGen, appIconGen, socialResizer, certificateGen
     )
 }
 
@@ -395,28 +584,57 @@ private inline fun runImageTool(block: () -> ToolExecutionResult): ToolExecution
 class ImageCompressTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.compress
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
-        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
-        val (bmp, origBytes) = ImageEngine.decodeSafely(saf, uri)
-        val out: GeneratedFile
-        val dims: String
-        try {
-            val format = request.optionString("format", "JPEG")
-            val quality = request.optionInt("quality", 75)
-            out = ImageEngine.saveBitmap(saf, bmp, "compressed", format, quality)
-            dims = "${bmp.width}×${bmp.height}"
-        } finally {
-            if (!bmp.isRecycled) bmp.recycle()
-        }
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Select an image first")
         val format = request.optionString("format", "JPEG")
-        val savedPct = if (origBytes > 0) ((origBytes - out.sizeBytes) * 100.0 / origBytes).roundToInt() else 0
+        val quality = request.optionInt("quality", 75)
+        if (request.inputUris.size == 1) {
+            val uri = request.inputUris.first()
+            val (bmp, origBytes) = ImageEngine.decodeSafely(saf, uri)
+            val out: GeneratedFile
+            val dims: String
+            try {
+                out = ImageEngine.saveBitmap(saf, bmp, "compressed", format, quality)
+                dims = "${bmp.width}×${bmp.height}"
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            val savedPct = if (origBytes > 0) ((origBytes - out.sizeBytes) * 100.0 / origBytes).roundToInt() else 0
+            return@runImageTool ToolExecutionResult.FileOutput(
+                files = listOf(out),
+                stats = listOf(
+                    StatItem("Dimensions", dims),
+                    StatItem("Original", SafFileHelper.formatBytes(origBytes)),
+                    StatItem("Compressed", "${SafFileHelper.formatBytes(out.sizeBytes)} (${savedPct}% saved)")
+                ),
+                message = "Compressed to ${format.uppercase(Locale.ROOT)}"
+            )
+        }
+        val outputs = mutableListOf<GeneratedFile>()
+        var totalOrig = 0L
+        var totalOut = 0L
+        request.inputUris.forEachIndexed { idx, uri ->
+            currentCoroutineContext().ensureActive()
+            onProgress(idx.toFloat() / request.inputUris.size, "Compressing ${idx + 1}/${request.inputUris.size}…")
+            val (bmp, origBytes) = ImageEngine.decodeSafely(saf, uri)
+            try {
+                val base = saf.inspectUri(uri).displayName.substringBeforeLast('.').ifBlank { "compressed_${idx + 1}" }
+                val out = ImageEngine.saveBitmap(saf, bmp, "${base}_compressed", format, quality)
+                outputs.add(out)
+                totalOrig += origBytes
+                totalOut += out.sizeBytes
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+        }
+        val savedPct = if (totalOrig > 0) ((totalOrig - totalOut) * 100.0 / totalOrig).roundToInt() else 0
         ToolExecutionResult.FileOutput(
-            files = listOf(out),
+            files = outputs,
             stats = listOf(
-                StatItem("Dimensions", dims),
-                StatItem("Original", SafFileHelper.formatBytes(origBytes)),
-                StatItem("Compressed", "${SafFileHelper.formatBytes(out.sizeBytes)} (${savedPct}% saved)")
+                StatItem("Files", outputs.size.toString()),
+                StatItem("Original", SafFileHelper.formatBytes(totalOrig)),
+                StatItem("Compressed", "${SafFileHelper.formatBytes(totalOut)} (${savedPct}% saved)")
             ),
-            message = "Compressed to ${format.uppercase(Locale.ROOT)}"
+            message = "Compressed ${outputs.size} images to ${format.uppercase(Locale.ROOT)}"
         )
     }
 }
@@ -424,23 +642,32 @@ class ImageCompressTool @Inject constructor(private val saf: SafFileHelper) : Ze
 class ImageConvertTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.convert
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
-        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
-        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Select one or more images first")
         val format = request.optionString("format", "PNG")
         val quality = request.optionInt("quality", 90)
-        val out = try {
-            ImageEngine.saveBitmap(saf, bmp, "converted", format, quality)
-        } finally {
-            if (!bmp.isRecycled) bmp.recycle()
+        val outputs = mutableListOf<GeneratedFile>()
+        request.inputUris.forEachIndexed { idx, uri ->
+            onProgress(idx.toFloat() / request.inputUris.size, "Converting ${idx + 1}/${request.inputUris.size}…")
+            val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+            try {
+                val base = saf.inspectUri(uri).displayName.substringBeforeLast('.').ifBlank { "converted_${idx + 1}" }
+                outputs.add(ImageEngine.saveBitmap(saf, bmp, base, format, quality))
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
         }
-        ToolExecutionResult.FileOutput(listOf(out), message = "Converted to $format")
+        ToolExecutionResult.FileOutput(
+            files = outputs,
+            stats = listOf(StatItem("Files", outputs.size.toString()), StatItem("Format", format)),
+            message = "Converted ${outputs.size} image(s) to $format"
+        )
     }
 }
 
 class ImageResizeTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.resize
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
-        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Select one or more images first")
         val rawWidth = request.optionString("width", "1080").trim()
         val parsedW = rawWidth.toIntOrNull() ?: return@runImageTool ToolExecutionResult.Error("Enter valid width")
         if (parsedW !in 1..8192) {
@@ -455,21 +682,28 @@ class ImageResizeTool @Inject constructor(private val saf: SafFileHelper) : Zelt
         } else {
             null
         }
-        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        var scaled: Bitmap? = null
-        try {
-            val targetH = parsedH ?: ((parsedW.toDouble() / bmp.width) * bmp.height).roundToInt().coerceIn(1, 8192)
-            scaled = Bitmap.createScaledBitmap(bmp, parsedW, targetH, true)
-            val out = ImageEngine.saveBitmap(saf, scaled, "resized_${parsedW}x${targetH}", "PNG", 100)
-            ToolExecutionResult.FileOutput(
-                files = listOf(out),
-                stats = listOf(StatItem("New Size", "${parsedW}×${targetH}")),
-                message = "Resized to ${parsedW}×${targetH}"
-            )
-        } finally {
-            if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
-            if (!bmp.isRecycled) bmp.recycle()
+        val outputs = mutableListOf<GeneratedFile>()
+        var lastTargetH = parsedW
+        request.inputUris.forEachIndexed { idx, uri ->
+            onProgress(idx.toFloat() / request.inputUris.size, "Resizing ${idx + 1}/${request.inputUris.size}…")
+            val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+            var scaled: Bitmap? = null
+            try {
+                val targetH = parsedH ?: ((parsedW.toDouble() / bmp.width) * bmp.height).roundToInt().coerceIn(1, 8192)
+                lastTargetH = targetH
+                scaled = Bitmap.createScaledBitmap(bmp, parsedW, targetH, true)
+                val base = saf.inspectUri(uri).displayName.substringBeforeLast('.').ifBlank { "resized_${idx + 1}" }
+                outputs.add(ImageEngine.saveBitmap(saf, scaled, "${base}_${parsedW}x${targetH}", "PNG", 100))
+            } finally {
+                if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
+                if (!bmp.isRecycled) bmp.recycle()
+            }
         }
+        ToolExecutionResult.FileOutput(
+            files = outputs,
+            stats = listOf(StatItem("Files", outputs.size.toString()), StatItem("New Size", "${parsedW}×${lastTargetH}")),
+            message = if (outputs.size == 1) "Resized to ${parsedW}×${lastTargetH}" else "Resized ${outputs.size} images"
+        )
     }
 }
 
@@ -617,82 +851,115 @@ class SepiaTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool
 class WatermarkTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.watermark
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
-        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Select an image first")
         val text = request.optionString("text", "© Zelton")
         if (text.isBlank()) return@runImageTool ToolExecutionResult.Error("Enter watermark text")
-        val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        var outBmp: Bitmap? = null
-        try {
-            outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
-                ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for watermarking")
-            val canvas = Canvas(outBmp)
-            val alpha = (request.optionInt("opacity", 55) * 255 / 100).coerceIn(10, 255)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                this.alpha = alpha
-                textSize = (outBmp.width * 0.05f).coerceAtLeast(24f)
-                typeface = Typeface.DEFAULT_BOLD
-                setShadowLayer(4f, 2f, 2f, Color.argb(alpha, 0, 0, 0))
+        val position = request.optionString("position", "Bottom Right")
+        val opacityPct = request.optionInt("opacity", 55)
+        val outputs = mutableListOf<GeneratedFile>()
+        request.inputUris.forEachIndexed { idx, uri ->
+            currentCoroutineContext().ensureActive()
+            onProgress(idx.toFloat() / request.inputUris.size, "Watermarking ${idx + 1}/${request.inputUris.size}…")
+            val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+            var outBmp: Bitmap? = null
+            try {
+                outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
+                    ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for watermarking")
+                val canvas = Canvas(outBmp)
+                val alpha = (opacityPct * 255 / 100).coerceIn(10, 255)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    this.alpha = alpha
+                    textSize = (outBmp.width * 0.05f).coerceAtLeast(24f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setShadowLayer(4f, 2f, 2f, Color.argb(alpha, 0, 0, 0))
+                }
+                val bounds = Rect()
+                paint.getTextBounds(text, 0, text.length, bounds)
+                val pad = outBmp.width * 0.04f
+                val (x, y) = when (position) {
+                    "Center" -> (outBmp.width - bounds.width()) / 2f to (outBmp.height + bounds.height()) / 2f
+                    "Bottom Left" -> pad to outBmp.height - pad
+                    else -> (outBmp.width - bounds.width() - pad) to (outBmp.height - pad)
+                }
+                canvas.drawText(text, x, y, paint)
+                val base = if (request.inputUris.size == 1) "watermarked" else {
+                    saf.inspectUri(uri).displayName.substringBeforeLast('.').ifBlank { "img_${idx + 1}" } + "_watermarked"
+                }
+                outputs.add(ImageEngine.saveBitmap(saf, outBmp, base, "PNG", 100))
+            } finally {
+                if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+                if (!bmp.isRecycled) bmp.recycle()
             }
-            val bounds = Rect()
-            paint.getTextBounds(text, 0, text.length, bounds)
-            val pad = outBmp.width * 0.04f
-            val (x, y) = when (request.optionString("position", "Bottom Right")) {
-                "Center" -> (outBmp.width - bounds.width()) / 2f to (outBmp.height + bounds.height()) / 2f
-                "Bottom Left" -> pad to outBmp.height - pad
-                else -> (outBmp.width - bounds.width() - pad) to (outBmp.height - pad)
-            }
-            canvas.drawText(text, x, y, paint)
-            val out = ImageEngine.saveBitmap(saf, outBmp, "watermarked", "PNG", 100)
-            ToolExecutionResult.FileOutput(listOf(out), message = "Watermark applied")
-        } finally {
-            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
-            if (!bmp.isRecycled) bmp.recycle()
         }
+        ToolExecutionResult.FileOutput(
+            files = outputs,
+            stats = listOf(StatItem("Images", outputs.size.toString())),
+            message = if (outputs.size == 1) "Watermark applied" else "Watermarked ${outputs.size} images"
+        )
     }
 }
 
 class ImageMetadataTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
     override val definition = ImageDescriptors.metadata
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
-        val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
-        val temp = saf.copyUriToTempFile(uri, "exif_")
-        try {
-            if (temp.length() == 0L) {
-                return@runImageTool ToolExecutionResult.Error("Image file is empty (0 bytes)")
-            }
-            val exif = ExifInterface(temp)
-            val tags = listOf(
-                ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME,
-                ExifInterface.TAG_IMAGE_WIDTH, ExifInterface.TAG_IMAGE_LENGTH,
-                ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_F_NUMBER,
-                ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
-                ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE
-            )
-            val lines = tags.mapNotNull { tag ->
-                exif.getAttribute(tag)?.let { "$tag: $it" }
-            }
-            if (request.optionBoolean("stripExif", false)) {
-                val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-                val out = try {
-                    ImageEngine.saveBitmap(saf, bmp, "exif_stripped", "JPEG", 95)
-                } finally {
-                    if (!bmp.isRecycled) bmp.recycle()
+        if (request.inputUris.isEmpty()) return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val stripExif = request.optionBoolean("stripExif", false)
+        val tags = listOf(
+            ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME,
+            ExifInterface.TAG_IMAGE_WIDTH, ExifInterface.TAG_IMAGE_LENGTH,
+            ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_F_NUMBER,
+            ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+            ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE
+        )
+        val reports = mutableListOf<String>()
+        val cleanedFiles = mutableListOf<GeneratedFile>()
+        var totalTags = 0
+        request.inputUris.forEachIndexed { idx, uri ->
+            currentCoroutineContext().ensureActive()
+            val temp = saf.copyUriToTempFile(uri, "exif_")
+            try {
+                if (temp.length() == 0L) {
+                    return@runImageTool ToolExecutionResult.Error("Image file is empty (0 bytes)")
                 }
-                return@runImageTool ToolExecutionResult.FileOutput(
-                    files = listOf(out),
-                    stats = listOf(StatItem("EXIF Tags Found", lines.size.toString())),
-                    message = "Saved metadata-clean image"
-                )
+                val exif = ExifInterface(temp)
+                val lines = tags.mapNotNull { tag -> exif.getAttribute(tag)?.let { "$tag: $it" } }
+                totalTags += lines.size
+                if (stripExif) {
+                    val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
+                    val out = try {
+                        val base = if (request.inputUris.size == 1) "exif_stripped" else {
+                            saf.inspectUri(uri).displayName.substringBeforeLast('.').ifBlank { "img_${idx + 1}" } + "_clean"
+                        }
+                        ImageEngine.saveBitmap(saf, bmp, base, "JPEG", 95)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                    cleanedFiles.add(out)
+                } else {
+                    val body = if (lines.isEmpty()) "No EXIF metadata tags present." else lines.joinToString("\n")
+                    if (request.inputUris.size == 1) {
+                        reports.add(body)
+                    } else {
+                        val name = saf.inspectUri(uri).displayName
+                        reports.add("[$name]\n$body")
+                    }
+                }
+            } finally {
+                temp.delete()
             }
-            val body = if (lines.isEmpty()) "No EXIF metadata tags present." else lines.joinToString("\n")
-            ToolExecutionResult.TextOutput(
-                text = body,
-                stats = listOf(StatItem("Tags", lines.size.toString()))
-            )
-        } finally {
-            temp.delete()
         }
+        if (stripExif) {
+            return@runImageTool ToolExecutionResult.FileOutput(
+                files = cleanedFiles,
+                stats = listOf(StatItem("Files", cleanedFiles.size.toString()), StatItem("EXIF Tags Found", totalTags.toString())),
+                message = if (cleanedFiles.size == 1) "Saved metadata-clean image" else "Saved ${cleanedFiles.size} metadata-clean images"
+            )
+        }
+        ToolExecutionResult.TextOutput(
+            text = reports.joinToString("\n\n"),
+            stats = listOf(StatItem("Tags", totalTags.toString()), StatItem("Files", request.inputUris.size.toString()))
+        )
     }
 }
 

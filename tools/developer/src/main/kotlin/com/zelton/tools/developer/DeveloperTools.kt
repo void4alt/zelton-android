@@ -476,11 +476,277 @@ object DevDescriptors {
         actionLabel = "Generate Passwords"
     )
 
+    val htmlPreview = ToolDefinition(
+        id = "dev_html_preview",
+        name = "HTML Preview Editor",
+        shortDescription = "Write HTML & CSS and inspect live rendered output in a sandboxed WebView",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("html", "css", "preview", "editor", "web"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.FILE,
+        popularRank = 10,
+        addedOrder = 142,
+        supportedExtensions = listOf("html", "htm"),
+        specialUiKey = "html_preview",
+        sampleInput = "<!doctype html><html><body style='font-family:sans-serif;padding:16px;background:#131720;color:#fff'><h2>Zelton HTML Preview</h2><p>Rendered locally in sandbox.</p></body></html>",
+        actionLabel = "Export HTML"
+    )
+
+    val cssGradient = ToolDefinition(
+        id = "dev_css_gradient",
+        name = "CSS Gradient Generator",
+        shortDescription = "Build linear, radial & conic CSS gradients with multi-stop colors",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("css", "gradient", "linear", "radial"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 24,
+        addedOrder = 143,
+        options = listOf(
+            ToolOption.SelectOption("type", "Gradient Type", listOf("Linear", "Radial", "Conic"), "Linear"),
+            ToolOption.SliderOption("angle", "Angle (deg)", 0f, 360f, 15f, 135f, "°"),
+            ToolOption.TextOption("color1", "Start Color", "#F59E0B", "#F59E0B"),
+            ToolOption.TextOption("color2", "End Color", "#EA580C", "#EA580C"),
+            ToolOption.TextOption("color3", "Third Stop (optional)", "", "")
+        ),
+        actionLabel = "Generate CSS"
+    )
+
+    val cssShadow = ToolDefinition(
+        id = "dev_css_shadow",
+        name = "CSS Box Shadow Generator",
+        shortDescription = "Generate layered box-shadow CSS rules with blur, spread, opacity & inset",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("css", "box-shadow", "shadow", "ui"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 26,
+        addedOrder = 144,
+        options = listOf(
+            ToolOption.SliderOption("offsetX", "Offset X", -40f, 40f, 2f, 0f, " px"),
+            ToolOption.SliderOption("offsetY", "Offset Y", -40f, 40f, 2f, 12f, " px"),
+            ToolOption.SliderOption("blur", "Blur Radius", 0f, 80f, 2f, 28f, " px"),
+            ToolOption.SliderOption("spread", "Spread", -20f, 30f, 1f, -4f, " px"),
+            ToolOption.SliderOption("opacity", "Shadow Opacity", 0.05f, 1f, 0.05f, 0.25f),
+            ToolOption.ToggleOption("inset", "Inset shadow", false)
+        ),
+        actionLabel = "Generate Shadow"
+    )
+
+    val cssFlexbox = ToolDefinition(
+        id = "dev_css_flexbox",
+        name = "CSS Flexbox Generator",
+        shortDescription = "Configure display:flex direction, justify, align, wrap & gap CSS",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("css", "flexbox", "layout", "align"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 27,
+        addedOrder = 145,
+        options = listOf(
+            ToolOption.SelectOption("direction", "flex-direction", listOf("row", "column", "row-reverse", "column-reverse"), "row"),
+            ToolOption.SelectOption("justify", "justify-content", listOf("flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"), "space-between"),
+            ToolOption.SelectOption("align", "align-items", listOf("stretch", "center", "flex-start", "flex-end", "baseline"), "center"),
+            ToolOption.SelectOption("wrap", "flex-wrap", listOf("nowrap", "wrap", "wrap-reverse"), "wrap"),
+            ToolOption.SliderOption("gap", "Gap (px)", 0f, 48f, 4f, 16f, " px")
+        ),
+        actionLabel = "Generate Flexbox CSS"
+    )
+
+    val cssGrid = ToolDefinition(
+        id = "dev_css_grid",
+        name = "CSS Grid Generator",
+        shortDescription = "Generate CSS Grid templates with columns, rows, responsive auto-fit & gaps",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("css", "grid", "layout", "responsive"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 28,
+        addedOrder = 146,
+        options = listOf(
+            ToolOption.SliderOption("columns", "Columns", 1f, 12f, 1f, 3f),
+            ToolOption.SliderOption("rows", "Rows", 1f, 8f, 1f, 2f),
+            ToolOption.SliderOption("gap", "Gap (px)", 0f, 48f, 4f, 16f, " px"),
+            ToolOption.ToggleOption("responsive", "Responsive auto-fit minmax", false)
+        ),
+        actionLabel = "Generate Grid CSS"
+    )
+
+    val svgOptimizer = ToolDefinition(
+        id = "dev_svg_optimizer",
+        name = "SVG Optimizer",
+        shortDescription = "Minify SVG markup & strip unsafe <script> / inline event XSS vectors",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("svg", "optimize", "minify", "sanitize"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 22,
+        addedOrder = 147,
+        supportedExtensions = listOf("svg"),
+        sampleInput = "<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\">\n  <!-- comment -->\n  <circle cx=\"50\" cy=\"50\" r=\"40\" fill=\"#F59E0B\" />\n</svg>",
+        options = listOf(
+            ToolOption.ToggleOption("stripScripts", "Strip <script> & on* handlers", true)
+        ),
+        actionLabel = "Optimize SVG"
+    )
+
+    val svgToPng = ToolDefinition(
+        id = "dev_svg_to_png",
+        name = "SVG to PNG Converter",
+        shortDescription = "Rasterize SVG paths & shapes cleanly onto a high-res PNG offline",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("svg", "png", "rasterize", "vector"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 21,
+        addedOrder = 148,
+        supportedExtensions = listOf("svg"),
+        sampleInput = "<svg viewBox=\"0 0 120 120\" xmlns=\"http://www.w3.org/2000/svg\"><rect x=\"10\" y=\"10\" width=\"100\" height=\"100\" rx=\"20\" fill=\"#F59E0B\"/><circle cx=\"60\" cy=\"60\" r=\"28\" fill=\"#1E293B\"/></svg>",
+        options = listOf(
+            ToolOption.SliderOption("sizePx", "Output Size (px)", 128f, 1024f, 64f, 512f, " px"),
+            ToolOption.SelectOption("background", "Background", listOf("Transparent", "White", "Dark"), "Transparent")
+        ),
+        actionLabel = "Convert SVG to PNG"
+    )
+
+    val jsPlayground = ToolDefinition(
+        id = "dev_js_playground",
+        name = "JavaScript Playground",
+        shortDescription = "Run JavaScript snippets in an isolated sandboxed WebView with console capture",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("javascript", "js", "playground", "sandbox", "console"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 11,
+        addedOrder = 149,
+        specialUiKey = "js_playground",
+        sampleInput = "const nums = [1, 2, 3, 4, 5];\nconsole.log('Sum:', nums.reduce((a, b) => a + b, 0));\nnums.map(n => n * n);",
+        actionLabel = "Run JS"
+    )
+
+    val pythonPlayground = ToolDefinition(
+        id = "dev_python_playground",
+        name = "Python Playground",
+        shortDescription = "Run Python 3 scripts offline (loops, functions, recursion, lists, dicts, math)",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("python", "playground", "interpreter", "offline"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 9,
+        addedOrder = 150,
+        sampleInput = "def fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n\nsquares = [x * x for x in range(1, 7)]\nprint('Squares:', squares)\nprint('fib(8) =', fib(8))",
+        actionLabel = "Run Python Offline",
+        usageGuide = "Pure-Kotlin offline Python 3 subset interpreter with a 50,000-step infinite-loop guard. Supports functions, recursion, list comprehensions, dicts, slicing, and math.*."
+    )
+
+    val sqlPlayground = ToolDefinition(
+        id = "dev_sql_playground",
+        name = "SQL Query Playground",
+        shortDescription = "Execute real SQLite queries offline with preloaded students & orders tables",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("sql", "sqlite", "query", "database", "playground"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 12,
+        addedOrder = 151,
+        specialUiKey = "sql_playground",
+        sampleInput = "SELECT s.name, s.major, s.gpa, COALESCE(SUM(o.amount), 0) AS spent\nFROM students s LEFT JOIN orders o ON s.id = o.student_id\nGROUP BY s.id\nORDER BY s.gpa DESC;",
+        actionLabel = "Run SQL Query"
+    )
+
+    val cronGen = ToolDefinition(
+        id = "dev_cron_gen",
+        name = "Cron Expression Generator",
+        shortDescription = "Validate 5-field UNIX cron expressions and preview next scheduled run times",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("cron", "schedule", "devops", "timer"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 25,
+        addedOrder = 152,
+        sampleInput = "*/15 * * * *",
+        options = listOf(
+            ToolOption.SelectOption("preset", "Preset (used if input blank)", listOf("Every 15 Minutes", "Every Minute", "Hourly at :00", "Daily at 09:00", "Weekdays at 08:30"), "Every 15 Minutes")
+        ),
+        actionLabel = "Evaluate Cron"
+    )
+
+    val ipInfo = ToolDefinition(
+        id = "dev_ip_info",
+        name = "IP Address Info",
+        shortDescription = "Classify IPv4/IPv6 addresses (private, loopback, link-local), binary & PTR",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("ip", "ipv4", "ipv6", "network", "cidr"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 30,
+        addedOrder = 153,
+        sampleInput = "192.168.1.42",
+        actionLabel = "Inspect IP"
+    )
+
+    val ipv4Subnet = ToolDefinition(
+        id = "dev_ipv4_subnet",
+        name = "IPv4 Subnet Calculator",
+        shortDescription = "Calculate network, broadcast, netmask, wildcard and usable host range from CIDR",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("subnet", "cidr", "ipv4", "netmask", "network"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 29,
+        addedOrder = 154,
+        sampleInput = "10.0.14.55/22",
+        actionLabel = "Calculate Subnet"
+    )
+
+    val portRef = ToolDefinition(
+        id = "dev_port_ref",
+        name = "Network Port Reference",
+        shortDescription = "Search common TCP/UDP port numbers and protocols offline",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("port", "tcp", "udp", "network", "reference"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 35,
+        addedOrder = 155,
+        sampleInput = "5432",
+        actionLabel = "Search Ports"
+    )
+
+    val markdownTable = ToolDefinition(
+        id = "dev_markdown_table",
+        name = "Markdown Table Generator",
+        shortDescription = "Convert CSV, TSV or pipe rows into neatly padded Markdown tables",
+        category = ToolCategory.DEVELOPER,
+        tags = listOf("markdown", "table", "gfm", "format"),
+        inputType = ToolInputType.TEXT,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 32,
+        addedOrder = 156,
+        sampleInput = "Tool, Category, Offline\nPython VM, Developer, Yes\nGPS Studio, GPS, Yes\nXLSX Parser, Data, Yes",
+        options = listOf(
+            ToolOption.SelectOption("align", "Column Alignment", listOf("Left", "Center", "Right"), "Left")
+        ),
+        actionLabel = "Build Table"
+    )
+
     val all = listOf(
         jsonFormat, jsonValidate, jsonMinify, xmlFormat, yamlFormat, sqlFormat,
         htmlFormat, cssFormat, jsFormat, base64Encode, base64Decode, urlEncode, urlDecode,
         jwtDecode, uuid, regex, hash, timestamp, colorConvert, markdownEditor, diff,
-        httpBuilder, qrGen, password
+        httpBuilder, qrGen, password,
+        htmlPreview, cssGradient, cssShadow, cssFlexbox, cssGrid, svgOptimizer, svgToPng,
+        jsPlayground, pythonPlayground, sqlPlayground, cronGen, ipInfo, ipv4Subnet, portRef, markdownTable
     )
 }
 

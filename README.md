@@ -1,6 +1,6 @@
 # ZELTON — Pixel Honey Studio
 
-A native, local-first Android utility studio independently engineered in Kotlin, Jetpack Compose, and Material 3 — uniting **104 real on-device tools** across **9 categories** with a bespoke espresso-and-honey pixel craft interface.
+A native, local-first Android utility studio independently engineered in Kotlin, Jetpack Compose, and Material 3 — uniting **200 real on-device tools** across **12 categories** with a bespoke espresso-and-honey pixel craft interface.
 
 [![Android CI & Release](https://github.com/void4alt/zelton-android/actions/workflows/android-build.yml/badge.svg)](https://github.com/void4alt/zelton-android/actions/workflows/android-build.yml)
 ![Min SDK 26](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-FFC83D?style=flat-square&labelColor=24170F)
@@ -30,38 +30,46 @@ A native, local-first Android utility studio independently engineered in Kotlin,
 
 ## Why Zelton?
 
-Every utility runs **natively on your phone** with dedicated previews, file inspection, and Android Storage Access Framework integration—never a WebView wrapper and never fake progress bars.
+Every utility runs **natively on your phone** with dedicated studios, file inspection, and Android Storage Access Framework integration—never a remote wrapper and never fake progress bars.
 
 ### Highlighted Studio Features
 
-- **In-App Output Viewer (Inspect Before Downloading):** Tap **View** (or tap an image/PDF preview) on any generated file to inspect it full-screen before saving:
+- **Student Hub (`hub/student`) & Academic Suite:** Dedicated hub pairing Room-persisted deadlines/exams/timetables (`student_items`) with 25 Student tools (GPA/CGPA/SGPA, Maharashtra HSC & MHT-CET/JEE helpers, attendance planners, Pomodoro timer, interactive Flashcard Quiz, MCQ & viva generators, STEM/Matrix/Equation/Quadratic solvers, Molarity, and 118-element Periodic Table) plus academic writing & citation tools.
+- **Developer Center (`hub/developer`) & Sandboxed Playgrounds:** Dedicated hub featuring live sandboxed `HTML Preview Editor` (WebView), `JavaScript Playground` (WebView console capture), offline `Python Playground` (`PythonSubsetVm`), and in-memory `SQL Query Playground` (SQLite with preloaded tables), alongside CSS Flexbox/Grid/Gradient/Shadow generators, SVG optimizer/rasterizer, Cron/Subnet/IP tools, and 39 total Developer tools.
+- **Flagship 3-Mode GPS Geotag Studio (`GpsGeotagStudioPanel`):**
+  1. **Live GPS Mode:** Capture via Camera or pick from Gallery, lock live device GPS on demand, require explicit write confirmation, and verify coordinates via EXIF read-back.
+  2. **Custom Map Mode:** Interactive offline world map (plus optional live OpenStreetMap + Leaflet tiles & Nominatim search when online), offline city/landmark index, altitude, and EXIF timestamp editing.
+  3. **Existing Photo EXIF Editor:** Inspect camera/GPS metadata, load existing tags, convert PNG/WebP to JPEG for standard EXIF GPS persistence, or strip all GPS tags cleanly.
+- **In-App Output Viewer (`OutputFileViewerDialog` — Inspect Before Downloading):** Tap **View** (or tap an image/PDF preview) on any generated file to inspect it full-screen before saving:
   - **Images:** Zoomable (1× / 2×) canvas with exact pixel dimensions and file size.
   - **PDF Documents:** Multi-page `PdfRenderer` viewer with previous/next page controls.
   - **ZIP Archives:** Browse compressed entries, see compression ratios, and preview text/JSON/code/image entries *directly from inside the ZIP* without extracting first.
   - **CSV & Data:** Interactive Table view vs. Raw source toggle.
   - **Code & Text:** Line-numbered monospace viewer with one-tap copy.
   - **Audio, Video & Binary:** Playable native audio/video inspection, plus SHA-256 digest and 512-byte hex dump for arbitrary binary outputs.
-- **Extract to New Folder & Batch Folder Export:** In **ZIP Extractor** and every multi-file tool (`Split PDF`, `PDF to Images`, `GIF Frame Extractor`, etc.), tap **Extract to New Folder** / **Save All to New Folder**, name your folder, pick a parent directory in Android's system picker, and Zelton creates the new folder (preserving nested ZIP subdirectories) in one pass.
-- **Specialized Tool Studios:** Purpose-built layouts for Image Compression (before/after original toggle & byte delta), PDF Merging (draggable/reorderable queue + live page counts), JSON Studio (syntax highlighting & cursor-jump error diagnostics), Live Converters, Scientific Calculator, Stopwatch/Timer, and CameraX QR Scanner.
+- **Extract to New Folder, Save All to New Folder & Download All as ZIP:** In **ZIP Extractor** and every multi-file tool (`Split PDF`, `PDF to Images`, `GIF Frame Extractor`, batch image tools, etc.), tap **Extract to New Folder** / **Save All to New Folder** (creates a named SAF folder preserving nested ZIP subdirectories via `SafFileHelper.saveFilesToNewFolder`) or **Download All as ZIP** (`SafFileHelper.createZipArchiveFromGeneratedFiles`).
+- **Part 10 Power-User Upgrades:** Global `Ctrl+K` / `Cmd+K` Quick Search command palette (`QuickSearchCommandDialog`), per-tool Info sheet (`usageGuide`, `supportedFormatsLabel`, `relatedToolIds`), and multi-file `supportsBatch` workflows.
 - **Pixel Honey Studio Design System:** Espresso Dark (`#1C110B`) and Warm Cream Light (`#FFF9EC`) themes accented with Honey Yellow (`#FFC83D`) and Golden Amber (`#F5A623`), `Silkscreen` & `Press Start 2P` pixel typography paired with readable sans/monospace text, plus animated `BeeMascot` states and `PixelGarden` detailing.
-- **Universal File Import:** Pick any Image, PDF, Audio, Video, CSV, JSON, or ZIP from Home; Zelton reads MIME/extension metadata and recommends matching tools right away.
-- **Lazy Module Loading & Persistence:** Only compact `ToolDefinition` metadata loads at startup; processors instantiate lazily via Hilt `Provider<ZeltonTool>`. Favorites, recent tools, recent files, and history live in a local Room DB + Preferences DataStore.
+- **Universal File Import & Lazy Loading:** Pick any Image, PDF, Audio, Video, DOCX, XLSX, CSV, JSON, SVG, or ZIP from Home; Zelton inspects MIME/extension metadata and recommends matching tools right away. Only compact `ToolDefinition` metadata loads at startup while processors instantiate lazily via Hilt `Provider<ZeltonTool>`.
 
 ---
 
-## Complete Tool Catalogue (104 Implemented)
+## Complete Tool Catalogue (200 Implemented across 12 Categories)
 
 | Category | Module | Count | Implemented Capabilities |
 |---|---|---:|---|
-| **Image** | `:tools:image` | 21 | Compressor (JPEG/WebP + before/after delta), Converter (JPEG/PNG/WebP), Resizer, Cropper (1:1/4:3/16:9/inset), Rotator, Flipper, Color Matrix Filters, Grayscale, Sepia, Watermark, EXIF Metadata Viewer & Stripper, Color Extractor, 5-Color Palette PNG, Pixelator, Blur, Sharpen, Meme Generator, Screenshot Stitcher, Contact Sheet Grid, Image-to-PDF, Solid/Chroma Background Removal |
-| **PDF** | `:tools:pdf` | 12 | Merge PDF (reorderable queue), Split PDF (ranges or per-page), Rotate PDF, Compress PDF (DPI & JPEG quality), PDF to Images, Images to PDF, Extract Text, Metadata Viewer & Stripper, Reorder Pages, Delete Pages, Text Watermark, Page Counter |
-| **Developer** | `:tools:developer` | 24 | JSON Formatter / Validator / Minifier, XML / YAML / SQL / HTML / CSS / JS Formatters, Base64 Encode/Decode, URL Encode/Decode, JWT Decoder, UUID v4 & v7 Generator, Regex Tester, Hash Generator (MD5, SHA-1, SHA-256, SHA-512), Unix Timestamp Converter, Color Converter (HEX/RGB/HSL/WCAG contrast), Markdown Editor, Unified Diff Checker, HTTP Request Builder (cURL + optional live request), QR Generator (ZXing PNG), Cryptographic Password Generator |
+| **Image** | `:tools:image` | 31 | Compressor, Converter, Resizer, Watermark, Metadata (batch-ready), Cropper, Rotator, Flipper, Color Matrix Filters, Grayscale, Sepia, Color Extractor, 5-Color Palette PNG, Pixelator, Blur, Sharpen, Meme Generator, Screenshot Stitcher, Contact Sheet Grid, Image-to-PDF, Background Removal, Handwriting Previewer, Signature Creator (`signature_pad`), ID Photo Maker, Passport Photo Resizer, DPI & Aspect Ratio Calculators, Favicon & App Icon Generators, Social Media Resizer, Certificate Generator |
+| **PDF** | `:tools:pdf` | 18 | Merge, Split, Rotate, Compress, PDF to Images, Images to PDF, Extract Text, Metadata Viewer & Stripper, Reorder Pages, Delete Pages, Text Watermark, Page Counter, Page Number Adder, AES-128 Password Protection, Password Unlocker, Text Search, Page Size Converter (A4/Letter/Legal/A5), Page-by-Page PDF Comparison |
+| **Documents** | `:tools:documents` | 6 | Word (DOCX) to PDF, PDF to Word (DOCX), Resume / CV Builder (PDF), Cover Letter Generator, Citation Generator (APA/MLA/Chicago/IEEE/Harvard), Bibliography Generator (incl. BibTeX) |
+| **Developer** | `:tools:developer` | 39 | JSON Formatter/Validator/Minifier, XML/YAML/SQL/HTML/CSS/JS Formatters, Base64 & URL Codecs, JWT Decoder, UUID v4/v7, Regex Tester, Hash Generator, Unix Timestamp, Color/WCAG Contrast, Markdown Editor, Diff Checker, HTTP Request Builder, QR Generator, Secure Password Generator, HTML Preview Editor, CSS Gradient/Shadow/Flexbox/Grid Generators, SVG Optimizer & SVG-to-PNG, JS Playground, Python Playground, SQLite Query Playground, Cron Generator, IP Info, IPv4 Subnet Calculator, Network Port Reference, Markdown Table Generator |
+| **Student** | `:tools:student` | 25 | GPA, CGPA, SGPA, Percentage ↔ CGPA, Marks Percentage (Practical/HSC/MHT-CET/JEE helpers), Exam Grade, Attendance & Required Attendance Calculators, Study Timetable & Study Planner, Pomodoro Timer, Exam Countdown, Assignment Tracker, Flashcard Creator & Room-backed Flashcard Quiz, MCQ & Random Question Generators, Formula Sheet Creator, Scientific & STEM Calculator, Matrix Calculator, Equation & Quadratic Solvers, Physics Units, Chemistry Molarity, 118-Element Periodic Table Explorer |
 | **Text** | `:tools:text` | 13 | Word & Character Counter, Case Converter, Text Cleaner, Duplicate Line Remover, Line Sorter, Text Reverser, Reading Time Calculator, Lorem Ipsum Generator, Markdown Converter, HTML-to-Text, Regex/Pattern Extractor, Find & Replace, Text Diff |
-| **Data** | `:tools:data` | 9 | CSV to JSON (quoted fields & header detection), JSON to CSV, CSV Table Viewer, CSV Cleaner, CSV Merger, CSV Splitter, JSON Tree Explorer, Data Validator, SQL `INSERT` Generator |
-| **Audio** | `:tools:audio` | 6 | Trimmer, Converter (WAV / M4A), Metadata Viewer, Speed Adjustment, Volume Adjustment, Waveform Viewer (PNG) |
-| **Video** | `:tools:video` | 7 | Compressor, Trimmer, Converter (H.264 / H.265), Metadata Viewer, Thumbnail Extractor, GIF Creator, GIF Frame Extractor |
-| **Utilities** | `:tools:utilities` | 10 | Unit Converter, Temperature Converter, Currency Converter, Percentage Calculator, Age Calculator, Date Calculator, Stopwatch & Countdown Timer, QR Scanner (CameraX + gallery image fallback), Scientific Calculator, Random Number Generator |
-| **Files** | `:tools:files` | 2 | ZIP Archive Creator & Extractor (with Zip-Slip/bomb guards, in-app entry viewer & new-folder extraction), File Inspector & SHA Checksum |
+| **Data** | `:tools:data` | 19 | CSV ↔ JSON, CSV Viewer/Cleaner/Merger/Splitter, JSON Tree Explorer, Data Validation, SQL `INSERT` Generator, Excel (XLSX) ↔ JSON & XLSX to CSV, TSV to CSV, Spreadsheet Formula Helper, Duplicate Data Finder, PII Data Anonymizer, Random Dataset Generator, Column Statistics, Data Visualization Chart PNG (Bar/Line/Pie) |
+| **Audio** | `:tools:audio` | 10 | Trimmer, Converter (WAV / M4A), Metadata Viewer, Speed Adjustment (Sonic DSP), Volume Adjustment, Waveform Viewer (PNG), Live Microphone Audio Recorder (`audio_recorder`), Voice Recorder Export, Audio Fade In/Out, Audio Silence Remover |
+| **Video** | `:tools:video` | 11 | Compressor, Trimmer, Converter (H.264 / H.265), Metadata Viewer, Thumbnail Extractor, GIF Creator, GIF Frame Extractor, Video to GIF Pro, Subtitle Extractor (SRT/WebVTT), Video Frame Capture, Aspect Ratio Converter (16:9 / 9:16 / 1:1 / 4:5) |
+| **GPS & Geo** | `:tools:gps` | 6 | GPS Geotag Photo Studio (Live), Custom Location Geotagger (3-mode `GpsGeotagStudioPanel`), GPS Coordinate Converter (DD/DMS/DDM/UTM), GPS Distance & Bearing Calculator, Location QR Generator, Photo EXIF & GPS Viewer |
+| **Utilities** | `:tools:utilities` | 15 | Unit Converter, Temperature Converter, Currency Converter, Percentage/Age/Date Calculators, Stopwatch & Countdown Timer, QR Scanner (CameraX + image fallback), Scientific Calculator, Random Number Generator, World Clock, DST-Aware Time Zone Converter, Loan EMI, Simple Interest, Compound Interest |
+| **Files** | `:tools:files` | 7 | ZIP Creator & Extractor (with Zip-Slip/bomb guards, in-app entry viewer & new-folder extraction), File Inspector & Checksum, SHA-256 File Verifier, File Duplicate Finder, Magic-Byte File Type Detector, Batch QR Code Reader from Image, Secure Random Token Generator |
 
 See [docs/TOOL_CATALOGUE.md](docs/TOOL_CATALOGUE.md) and [docs/PROGRESS.md](docs/PROGRESS.md) for the full tool-by-tool breakdown and verification status.
 
@@ -71,20 +79,20 @@ See [docs/TOOL_CATALOGUE.md](docs/TOOL_CATALOGUE.md) and [docs/PROGRESS.md](docs
 
 ```text
 zelton-android/
-├── app/              # Entry point, MainActivity, Splash, Hilt app, Instrumentation tests
-├── core/             # SafFileHelper (SAF single-doc & new-folder tree export), Dispatchers
+├── app/              # Entry point, MainActivity (Ctrl+K), Splash, Hilt app, Instrumentation tests
+├── core/             # SafFileHelper (single-doc, new-folder tree & ZIP bundle export), SqlStatementHelper, WavWriter, Dispatchers
 ├── domain/           # ToolDefinition, ZeltonTool, ToolRegistry, Repository contracts
-├── data/             # Room DB (favorites, recents, history) & Preferences DataStore
+├── data/             # Room DB v2 (favorites, recents, history, student_items) & Preferences DataStore
 ├── designsystem/     # Pixel Honey theme, BeeMascot sprites, PixelGarden, shared UI kit
-├── navigation/       # Bottom bar + adaptive NavHost across Home/Explore/Library/Settings/Tool
-├── feature/          # home, explore, tool (OutputFileViewerDialog + specialized screens), library, settings
-└── tools/            # 9 isolated feature engines (text, developer, data, image, pdf, audio, video, utilities, files)
+├── navigation/       # Bottom bar + adaptive NavHost across Home/Explore/Library/Settings/Hubs/Tool
+├── feature/          # home (+ StudentHub/DevCenter/QuickSearch), explore, tool (OutputFileViewerDialog + Studios), library, settings
+└── tools/            # 12 isolated feature engines (image, pdf, documents, developer, student, text, data, audio, video, gps, utilities, files)
 ```
 
 - **UI:** Kotlin 2.0, Jetpack Compose, Material 3, Adaptive Window Layouts (`Android 8.0+ / API 26` min, `API 35` target)
 - **DI & Concurrency:** Dagger Hilt (`@IntoMap Provider<ZeltonTool>`), Coroutines, StateFlow, WorkManager (`HiltWorkerFactory`)
-- **Storage & I/O:** Room, DataStore, Android Storage Access Framework (`OpenDocument`, `CreateDocument`, `OpenDocumentTree` + `DocumentsContract`), `FileProvider` Sharesheet
-- **Engines:** PdfBox-Android, Media3 Transformer, `MediaCodec`/`MediaExtractor`/`MediaMuxer`, `PdfRenderer`, ZXing Core, CameraX, `ExifInterface`, Coil, OkHttp
+- **Storage & I/O:** Room (v2), DataStore, Android Storage Access Framework (`OpenDocument`, `CreateDocument`, `OpenDocumentTree` + `DocumentsContract`), `FileProvider` Sharesheet
+- **Engines:** PdfBox-Android, Media3 Transformer, `MediaCodec`/`MediaExtractor`/`MediaMuxer`, `AudioRecord`, `PdfRenderer`, ZXing Core, CameraX, `ExifInterface`, Android `SQLiteDatabase`, Sandboxed `WebView`, `PythonSubsetVm`, OOXML DOCX/XLSX codecs, Coil, OkHttp
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), and [docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md) for deeper technical notes.
 
@@ -92,11 +100,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN_SYSTEM.md](docs/D
 
 ## Offline Capabilities & Privacy Policy
 
-- **102 / 104 Tools Strictly Offline:** All Image, PDF, Text, Data, Audio, Video, Files, and most Developer/Utility tools make zero network calls and process everything in app-private workspace storage.
-- **Explicitly Optional Network (2 Tools):**
+- **198 / 200 Tools Strictly Offline:** All Image, PDF, Documents, Student, Text, Data, Audio, Video, Files, and nearly all Developer/GPS/Utility tools make zero network calls and process everything in app-private workspace storage.
+- **Explicitly Optional Network (2 `requiresNetwork = true` Tools + Optional Map Tiles):**
   - `HTTP Request Builder` (`dev_http_builder`) generates cURL commands completely offline and sends live HTTP requests *only* when you toggle **Send live request**.
   - `Currency Converter` (`util_currency`) converts offline using built-in/custom rates and only fetches live FX rates when explicitly enabled.
-- **Offline-Only Switch:** Turn on **Offline-only mode** in **Settings** to disable even those optional network features.
+  - `Custom Location Geotagger` (`gps_geotag_custom`) pins coordinates and searches built-in cities completely offline, and only loads OpenStreetMap Leaflet tiles or Nominatim search when explicitly enabled while **Offline-only mode** is off.
+- **Offline-Only Switch:** Turn on **Offline-only mode** in **Settings** to disable all optional network features.
 - **Automatic Cleanup:** Manage temporary workspace files or toggle **Auto-clean temporary files** in **Settings → Storage management**. No analytics, no crash trackers, no login walls.
 
 ---

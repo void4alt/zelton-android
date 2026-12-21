@@ -41,6 +41,7 @@ data class ToolScreenState(
     val definition: ToolDefinition? = null,
     val isFavorite: Boolean = false,
     val offlineOnlyMode: Boolean = false,
+    val relatedTools: List<ToolDefinition> = emptyList(),
     val textInput: String = "",
     val selectedFiles: List<UriFileMetadata> = emptyList(),
     val options: Map<String, String> = emptyMap(),
@@ -89,6 +90,7 @@ class ToolViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 definition = def,
+                relatedTools = registry.getRelatedTools(toolId),
                 options = defaults
             )
         }
@@ -335,6 +337,27 @@ class ToolViewModel @Inject constructor(
         pendingBatchFolderName = folderName.ifBlank { "zelton_extracted" }
         pendingExportText = null
         pendingExportFile = null
+    }
+
+    fun prepareZipDownload(
+        files: List<GeneratedFile>,
+        zipName: String,
+        onZipReadyForSave: (GeneratedFile) -> Unit
+    ) {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Packing ${files.size} file(s) into ZIP…") }
+            runCatching {
+                withContext(dispatchers.io) {
+                    safFileHelper.createZipArchiveFromGeneratedFiles(files, zipName)
+                }
+            }.onSuccess { zipFile ->
+                prepareFileExport(zipFile)
+                onZipReadyForSave(zipFile)
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusMessage = "ZIP creation failed: ${err.message}") }
+            }
+        }
     }
 
     fun completePendingExport(targetUriString: String?) {

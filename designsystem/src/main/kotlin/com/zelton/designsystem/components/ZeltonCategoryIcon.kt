@@ -9,10 +9,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Widgets
@@ -36,11 +39,14 @@ import com.zelton.designsystem.theme.ZeltonTheme
 fun zeltonCategoryIconFor(categoryId: String): ImageVector = when (categoryId.lowercase()) {
     "image" -> Icons.Rounded.Image
     "pdf" -> Icons.Rounded.PictureAsPdf
+    "documents" -> Icons.Rounded.Description
     "developer" -> Icons.Rounded.Code
+    "student" -> Icons.Rounded.School
     "text" -> Icons.AutoMirrored.Rounded.TextSnippet
     "data" -> Icons.Rounded.TableChart
     "audio" -> Icons.Rounded.GraphicEq
     "video" -> Icons.Rounded.Videocam
+    "gps" -> Icons.Rounded.LocationOn
     "utilities" -> Icons.Rounded.Build
     "files" -> Icons.Rounded.FolderZip
     else -> Icons.Rounded.Widgets

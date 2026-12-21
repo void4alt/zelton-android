@@ -42,9 +42,12 @@ import com.zelton.feature.settings.SettingsViewModel
 import com.zelton.tools.audio.AudioDescriptors
 import com.zelton.tools.data.DataDescriptors
 import com.zelton.tools.developer.DevDescriptors
+import com.zelton.tools.documents.DocumentDescriptors
 import com.zelton.tools.files.FileDescriptors
+import com.zelton.tools.gps.GpsDescriptors
 import com.zelton.tools.image.ImageDescriptors
 import com.zelton.tools.pdf.PdfDescriptors
+import com.zelton.tools.student.StudentDescriptors
 import com.zelton.tools.text.TextDescriptors
 import com.zelton.tools.utilities.UtilityDescriptors
 import com.zelton.tools.video.VideoDescriptors
@@ -85,11 +88,14 @@ class ZeltonScreensTest {
         val all: List<ToolDefinition> =
             ImageDescriptors.all +
                 PdfDescriptors.all +
+                DocumentDescriptors.all +
                 DevDescriptors.all +
+                StudentDescriptors.all +
                 TextDescriptors.all +
                 DataDescriptors.all +
                 AudioDescriptors.all +
                 VideoDescriptors.all +
+                GpsDescriptors.all +
                 UtilityDescriptors.all +
                 FileDescriptors.all
         return ToolRegistry(all.toSet(), emptyMap())
@@ -118,16 +124,16 @@ class ZeltonScreensTest {
             }
 
             composeRule.onNodeWithText("ZELTON").assertIsDisplayed()
-            composeRule.onNodeWithText("104 native utilities").assertIsDisplayed()
+            composeRule.onNodeWithText("200 native utilities").assertIsDisplayed()
 
             composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Browse categories"))
-            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("PDF") and hasText("12 tools"))
-            composeRule.onNodeWithText("12 tools").assertIsDisplayed()
-            composeRule.onNode(hasText("PDF") and hasText("12 tools")).performClick()
+            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("PDF") and hasText("18 tools"))
+            composeRule.onNodeWithText("18 tools").assertIsDisplayed()
+            composeRule.onNode(hasText("PDF") and hasText("18 tools")).performClick()
             assertEquals(ToolCategory.PDF, openedCategory)
 
-            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Search 100+ tools..."))
-            composeRule.onNodeWithText("Search 100+ tools...").performTextInput("Merge PDF")
+            composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Search 200 tools..."))
+            composeRule.onNodeWithText("Search 200 tools...").performTextInput("Merge PDF")
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             composeRule.waitForIdle()
             composeRule.onNode(
@@ -364,7 +370,7 @@ class ZeltonScreensTest {
 
             composeRule.onNode(verticalLazyList).performScrollToNode(hasText("Open-source licenses"))
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Version 1.0.0 · 104 registered utilities").assertIsDisplayed()
+            composeRule.onNodeWithText("Version 1.0.0 · 200 registered utilities").assertIsDisplayed()
             composeRule.onNodeWithText("Open-source licenses").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Open-Source Licenses").assertIsDisplayed()

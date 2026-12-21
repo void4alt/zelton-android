@@ -4,6 +4,8 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -11,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
@@ -35,10 +38,25 @@ class MainActivity : ComponentActivity() {
 
     private var incomingFileUri by mutableStateOf<String?>(null)
     private var prefsLoaded by mutableStateOf(false)
+    private var quickSearchToggleNonce by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        window.callback?.let { baseCallback ->
+            window.callback = object : Window.Callback by baseCallback {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (event.action == KeyEvent.ACTION_DOWN &&
+                        event.keyCode == KeyEvent.KEYCODE_K &&
+                        (event.isCtrlPressed || event.isMetaPressed)
+                    ) {
+                        quickSearchToggleNonce++
+                        return true
+                    }
+                    return baseCallback.dispatchKeyEvent(event)
+                }
+            }
+        }
         splashScreen.setKeepOnScreenCondition { !prefsLoaded }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -92,7 +110,8 @@ class MainActivity : ComponentActivity() {
                     },
                     appVersionName = BuildConfig.VERSION_NAME,
                     incomingFileUri = incomingFileUri,
-                    onConsumeIncomingFile = { incomingFileUri = null }
+                    onConsumeIncomingFile = { incomingFileUri = null },
+                    quickSearchToggleNonce = quickSearchToggleNonce
                 )
             }
         }

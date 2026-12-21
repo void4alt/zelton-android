@@ -77,9 +77,18 @@ import com.zelton.tools.developer.UrlEncodeTool
 import com.zelton.tools.developer.UuidGeneratorTool
 import com.zelton.tools.developer.XmlFormatterTool
 import com.zelton.tools.developer.YamlFormatterTool
-import com.zelton.tools.files.FileDescriptors
-import com.zelton.tools.files.FileInspectorTool
-import com.zelton.tools.files.ZipArchiveTool
+import com.zelton.tools.documents.*
+import com.zelton.tools.files.*
+import com.zelton.tools.gps.*
+import com.zelton.tools.image.*
+import com.zelton.tools.pdf.*
+import com.zelton.tools.student.*
+import com.zelton.tools.text.*
+import com.zelton.tools.utilities.*
+import com.zelton.tools.video.*
+import com.zelton.tools.developer.*
+import com.zelton.tools.data.*
+import com.zelton.tools.audio.*
 import com.zelton.tools.image.BackgroundRemovalTool
 import com.zelton.tools.image.BlurTool
 import com.zelton.tools.image.ColorExtractTool
@@ -190,16 +199,19 @@ class ZeltonAppTest {
         val allDescriptors: List<ToolDefinition> =
             ImageDescriptors.all +
                 PdfDescriptors.all +
+                DocumentDescriptors.all +
                 DevDescriptors.all +
+                StudentDescriptors.all +
                 TextDescriptors.all +
                 DataDescriptors.all +
                 AudioDescriptors.all +
                 VideoDescriptors.all +
+                GpsDescriptors.all +
                 UtilityDescriptors.all +
                 FileDescriptors.all
 
-        assertEquals(104, allDescriptors.size)
-        assertEquals(104, allDescriptors.map { it.id }.toSet().size)
+        assertEquals(200, allDescriptors.size)
+        assertEquals(200, allDescriptors.map { it.id }.toSet().size)
 
         val registry = ToolRegistry(allDescriptors.toSet(), emptyMap())
         val counts = registry.countByCategory()
@@ -376,7 +388,7 @@ class ZeltonAppTest {
     }
 
     @Test
-    fun all104RegisteredToolsHaveRealNonPlaceholderImplementations() = runBlocking {
+    fun all200RegisteredToolsHaveRealNonPlaceholderImplementations() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val saf = SafFileHelper(ctx)
         val pdfInit = PdfBoxInitializer(ctx)
@@ -384,11 +396,14 @@ class ZeltonAppTest {
         val allDescriptors: List<ToolDefinition> =
             ImageDescriptors.all +
                 PdfDescriptors.all +
+                DocumentDescriptors.all +
                 DevDescriptors.all +
+                StudentDescriptors.all +
                 TextDescriptors.all +
                 DataDescriptors.all +
                 AudioDescriptors.all +
                 VideoDescriptors.all +
+                GpsDescriptors.all +
                 UtilityDescriptors.all +
                 FileDescriptors.all
 
@@ -496,12 +511,108 @@ class ZeltonAppTest {
             "util_qr_scan" to Provider { QrScannerTool(saf) },
             "util_rng" to Provider { RandomNumberGeneratorTool() },
             "files_zip" to Provider { ZipArchiveTool(saf) },
-            "files_inspector" to Provider { FileInspectorTool(saf) }
+            "files_inspector" to Provider { FileInspectorTool(saf) },
+            "files_sha256_verify" to Provider { Sha256FileVerifierTool(saf) },
+            "files_duplicate_finder" to Provider { FileDuplicateFinderTool(saf) },
+            "files_type_detector" to Provider { FileTypeDetectorTool(saf) },
+            "files_qr_reader" to Provider { BatchQrImageReaderTool(saf) },
+            "files_secure_token" to Provider { SecureTokenGeneratorTool() },
+            "student_gpa" to Provider { GpaCalculatorTool() },
+            "student_cgpa" to Provider { CgpaCalculatorTool() },
+            "student_sgpa" to Provider { SgpaCalculatorTool() },
+            "student_pct_to_cgpa" to Provider { PercentageToCgpaTool() },
+            "student_marks_pct" to Provider { MarksPercentageTool() },
+            "student_exam_grade" to Provider { ExamGradeCalculatorTool() },
+            "student_attendance" to Provider { AttendanceCalculatorTool() },
+            "student_req_attendance" to Provider { RequiredAttendanceTool() },
+            "student_timetable" to Provider { StudyTimetableTool() },
+            "student_planner" to Provider { StudyPlannerTool() },
+            "student_pomodoro" to Provider { PomodoroTimerTool() },
+            "student_exam_countdown" to Provider { ExamCountdownTool() },
+            "student_assignment_tracker" to Provider { AssignmentTrackerTool() },
+            "student_flashcard_creator" to Provider { FlashcardCreatorTool() },
+            "student_flashcard_quiz" to Provider { FlashcardQuizTool() },
+            "student_mcq_quiz" to Provider { McqQuizGeneratorTool() },
+            "student_random_question" to Provider { RandomQuestionGeneratorTool() },
+            "student_formula_sheet" to Provider { FormulaSheetCreatorTool() },
+            "student_sci_calc" to Provider { ScientificCalculatorTool() },
+            "student_matrix_calc" to Provider { MatrixCalculatorTool() },
+            "student_equation_solver" to Provider { EquationSolverTool() },
+            "student_quadratic" to Provider { QuadraticSolverTool() },
+            "student_physics_units" to Provider { PhysicsUnitConverterTool() },
+            "student_chemistry_molarity" to Provider { ChemistryMolarityTool() },
+            "student_periodic_table" to Provider { PeriodicTableExplorerTool() },
+            "pdf_page_numbers" to Provider { PdfPageNumbersTool(saf, pdfInit) },
+            "pdf_protect" to Provider { PdfProtectTool(saf, pdfInit) },
+            "pdf_unlock" to Provider { PdfUnlockTool(saf, pdfInit) },
+            "pdf_text_search" to Provider { PdfTextSearchTool(saf, pdfInit) },
+            "pdf_page_size" to Provider { PdfPageSizeConverterTool(saf, pdfInit) },
+            "pdf_compare" to Provider { PdfCompareTool(saf, pdfInit) },
+            "doc_docx_to_pdf" to Provider { DocxToPdfTool(saf, pdfInit) },
+            "doc_pdf_to_docx" to Provider { PdfToDocxTool(saf, pdfInit) },
+            "doc_resume_builder" to Provider { ResumeBuilderTool(saf, pdfInit) },
+            "doc_cover_letter" to Provider { CoverLetterGeneratorTool() },
+            "doc_citation_gen" to Provider { CitationGeneratorTool() },
+            "doc_bibliography_gen" to Provider { BibliographyGeneratorTool() },
+            "dev_html_preview" to Provider { HtmlPreviewTool(saf) },
+            "dev_css_gradient" to Provider { CssGradientTool() },
+            "dev_css_shadow" to Provider { CssShadowTool() },
+            "dev_css_flexbox" to Provider { CssFlexboxTool() },
+            "dev_css_grid" to Provider { CssGridTool() },
+            "dev_svg_optimizer" to Provider { SvgOptimizerTool() },
+            "dev_svg_to_png" to Provider { SvgToPngTool(saf) },
+            "dev_js_playground" to Provider { JsPlaygroundTool() },
+            "dev_python_playground" to Provider { PythonPlaygroundTool() },
+            "dev_sql_playground" to Provider { SqlPlaygroundTool() },
+            "dev_cron_gen" to Provider { CronExpressionTool() },
+            "dev_ip_info" to Provider { IpAddressInfoTool() },
+            "dev_ipv4_subnet" to Provider { Ipv4SubnetCalculatorTool() },
+            "dev_port_ref" to Provider { NetworkPortReferenceTool() },
+            "dev_markdown_table" to Provider { MarkdownTableGeneratorTool() },
+            "image_handwriting_preview" to Provider { HandwritingPreviewTool(saf) },
+            "image_signature_creator" to Provider { SignatureCreatorTool(saf) },
+            "image_id_photo" to Provider { IdPhotoMakerTool(saf) },
+            "image_passport_photo" to Provider { PassportPhotoResizerTool(saf) },
+            "image_dpi_calc" to Provider { ImageDpiCalculatorTool() },
+            "image_aspect_ratio" to Provider { ImageAspectRatioTool() },
+            "image_favicon_gen" to Provider { FaviconGeneratorTool(saf) },
+            "image_app_icon_gen" to Provider { AppIconGeneratorTool(saf) },
+            "image_social_resizer" to Provider { SocialMediaResizerTool(saf) },
+            "image_certificate_gen" to Provider { CertificateGeneratorTool(saf) },
+            "data_excel_to_json" to Provider { ExcelToJsonTool(saf) },
+            "data_json_to_excel" to Provider { JsonToExcelTool(saf) },
+            "data_excel_to_csv" to Provider { ExcelToCsvTool(saf) },
+            "data_tsv_to_csv" to Provider { TsvToCsvTool() },
+            "data_formula_helper" to Provider { SpreadsheetFormulaHelperTool() },
+            "data_duplicate_finder" to Provider { DuplicateDataFinderTool() },
+            "data_anonymizer" to Provider { PiiAnonymizerTool() },
+            "data_random_dataset" to Provider { RandomDatasetGeneratorTool() },
+            "data_column_stats" to Provider { ColumnStatisticsTool() },
+            "data_chart_gen" to Provider { DataChartGeneratorTool(saf) },
+            "audio_recorder" to Provider { AudioRecorderTool(saf) },
+            "audio_voice_export" to Provider { VoiceRecorderExportTool(ctx, saf) },
+            "audio_fade" to Provider { AudioFadeTool(ctx, saf) },
+            "audio_silence_remover" to Provider { AudioSilenceRemoverTool(ctx, saf) },
+            "video_gif_pro" to Provider { VideoToGifConverterTool(ctx, saf) },
+            "video_subtitle_extractor" to Provider { VideoSubtitleExtractorTool(ctx) },
+            "video_frame_capture" to Provider { VideoFrameCaptureTool(ctx, saf) },
+            "video_aspect_ratio" to Provider { VideoAspectRatioTool(ctx, saf) },
+            "gps_geotag_live" to Provider { GpsGeotagLiveTool(saf) },
+            "gps_geotag_custom" to Provider { GpsGeotagCustomTool(saf) },
+            "gps_coord_convert" to Provider { GpsCoordConvertTool() },
+            "gps_distance" to Provider { GpsDistanceTool() },
+            "gps_location_qr" to Provider { GpsLocationQrTool(saf) },
+            "gps_exif_viewer" to Provider { GpsExifViewerTool(saf) },
+            "util_world_clock" to Provider { WorldClockTool() },
+            "util_timezone_convert" to Provider { TimeZoneConverterTool() },
+            "util_loan_emi" to Provider { LoanEmiCalculatorTool() },
+            "util_simple_interest" to Provider { SimpleInterestCalculatorTool() },
+            "util_compound_interest" to Provider { CompoundInterestCalculatorTool() }
         )
 
         val registry = ToolRegistry(allDescriptors.toSet(), providers)
-        assertEquals(104, registry.count())
-        assertEquals(104, providers.size)
+        assertEquals(200, registry.count())
+        assertEquals(200, providers.size)
 
         allDescriptors.forEach { descriptor ->
             val tool = registry.getTool(descriptor.id)

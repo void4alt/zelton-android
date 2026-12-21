@@ -105,6 +105,9 @@ class HomeViewModel @Inject constructor(
         queryFlow.value = query
     }
 
+    fun searchDirect(query: String): List<ToolDefinition> =
+        registry.filter(query = query)
+
     fun onSearchSubmitted(query: String = queryFlow.value) {
         val normalized = query.trim()
         if (normalized.isEmpty()) return

@@ -9,11 +9,16 @@ import com.zelton.data.local.FavoriteEntity
 import com.zelton.data.local.HistoryEntity
 import com.zelton.data.local.RecentFileEntity
 import com.zelton.data.local.RecentToolEntity
+import com.zelton.data.local.StudentDao
+import com.zelton.data.local.StudentItemEntity
 import com.zelton.data.local.WorkspaceDao
 import com.zelton.domain.model.HistoryRecord
 import com.zelton.domain.model.RecentFileRecord
+import com.zelton.domain.model.StudentItemKind
+import com.zelton.domain.model.StudentItemRecord
 import com.zelton.domain.model.ThemeMode
 import com.zelton.domain.repository.PreferencesRepository
+import com.zelton.domain.repository.StudentRepository
 import com.zelton.domain.repository.UserPreferences
 import com.zelton.domain.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -112,6 +117,53 @@ class RoomWorkspaceRepository @Inject constructor(
         dao.clearRecentTools()
         dao.clearRecentFiles()
         dao.clearFavorites()
+    }
+}
+
+@Singleton
+class RoomStudentRepository @Inject constructor(
+    private val studentDao: StudentDao
+) : StudentRepository {
+
+    override fun observeItems(kind: StudentItemKind?): Flow<List<StudentItemRecord>> {
+        val source = if (kind == null) {
+            studentDao.observeAll()
+        } else {
+            studentDao.observeByKind(kind.name)
+        }
+        return source.map { rows ->
+            rows.mapNotNull { row ->
+                val parsedKind = runCatching { StudentItemKind.valueOf(row.kind) }.getOrNull() ?: return@mapNotNull null
+                StudentItemRecord(
+                    id = row.id,
+                    kind = parsedKind,
+                    title = row.title,
+                    payloadJson = row.payloadJson,
+                    dueAtMillis = row.dueAtMillis,
+                    updatedAtMillis = row.updatedAtMillis
+                )
+            }
+        }
+    }
+
+    override suspend fun upsertItem(item: StudentItemRecord): Long =
+        studentDao.upsert(
+            StudentItemEntity(
+                id = item.id,
+                kind = item.kind.name,
+                title = item.title,
+                payloadJson = item.payloadJson,
+                dueAtMillis = item.dueAtMillis,
+                updatedAtMillis = item.updatedAtMillis
+            )
+        )
+
+    override suspend fun deleteItem(id: Long) {
+        studentDao.deleteById(id)
+    }
+
+    override suspend fun clearKind(kind: StudentItemKind) {
+        studentDao.clearKind(kind.name)
     }
 }
 

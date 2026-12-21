@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.zelton.data.local.ZeltonDatabase
+import com.zelton.data.repository.RoomStudentRepository
 import com.zelton.data.repository.RoomWorkspaceRepository
 import com.zelton.domain.model.RecentFileRecord
+import com.zelton.domain.model.StudentItemKind
+import com.zelton.domain.model.StudentItemRecord
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -145,5 +148,23 @@ class WorkspaceRepositoryTest {
         assertEquals(2, db.workspaceDao().getRecentTool("dev_json_format")?.openCount)
         assertEquals(1, db.workspaceDao().getRecentTool("pdf_merge")?.openCount)
         assertEquals(3, repo.observeHistory().first().size)
+    }
+
+    @Test
+    fun studentRepositoryPersistsAndFiltersByKind() = runTest {
+        val studentRepo = RoomStudentRepository(db.studentDao())
+        val id1 = studentRepo.upsertItem(
+            StudentItemRecord(kind = StudentItemKind.EXAM, title = "OS Midterm", payloadJson = "2027-02-15")
+        )
+        val id2 = studentRepo.upsertItem(
+            StudentItemRecord(kind = StudentItemKind.ASSIGNMENT, title = "Lab 3", payloadJson = "2027-02-10")
+        )
+        assertTrue(id1 > 0 && id2 > 0)
+        assertEquals(2, studentRepo.observeItems().first().size)
+        assertEquals(1, studentRepo.observeItems(StudentItemKind.EXAM).first().size)
+
+        studentRepo.deleteItem(id1)
+        assertEquals(0, studentRepo.observeItems(StudentItemKind.EXAM).first().size)
+        assertEquals(1, studentRepo.observeItems(StudentItemKind.ASSIGNMENT).first().size)
     }
 }

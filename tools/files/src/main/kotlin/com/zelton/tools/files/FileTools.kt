@@ -57,7 +57,85 @@ object FileDescriptors {
         actionLabel = "Inspect File"
     )
 
-    val all = listOf(zipTool, inspector)
+    val sha256Verify = ToolDefinition(
+        id = "files_sha256_verify",
+        name = "SHA-256 File Verifier",
+        shortDescription = "Verify file integrity against an official trusted SHA-256/SHA-512 checksum",
+        category = ToolCategory.FILES,
+        tags = listOf("sha256", "verify", "checksum", "integrity", "security"),
+        inputType = ToolInputType.FILE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 14,
+        addedOrder = 196,
+        options = listOf(
+            ToolOption.SelectOption("algorithm", "Digest Algorithm", listOf("SHA-256", "SHA-512", "MD5"), "SHA-256"),
+            ToolOption.TextOption("expectedHash", "Expected Trusted Hash (paste from publisher)", "", "")
+        ),
+        actionLabel = "Verify Checksum"
+    )
+
+    val duplicateFinder = ToolDefinition(
+        id = "files_duplicate_finder",
+        name = "File Duplicate Finder",
+        shortDescription = "Group byte-identical duplicate files across multiple selections via SHA-256",
+        category = ToolCategory.FILES,
+        tags = listOf("duplicate", "files", "hash", "dedup", "storage"),
+        inputType = ToolInputType.MULTI_FILE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 20,
+        addedOrder = 197,
+        actionLabel = "Scan for Duplicates",
+        supportsBatch = true
+    )
+
+    val typeDetector = ToolDefinition(
+        id = "files_type_detector",
+        name = "File Type Detector",
+        shortDescription = "Detect true file format via magic-byte headers & spot spoofed extensions",
+        category = ToolCategory.FILES,
+        tags = listOf("magic bytes", "file type", "signature", "security", "mime"),
+        inputType = ToolInputType.FILE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 18,
+        addedOrder = 198,
+        actionLabel = "Detect File Signature"
+    )
+
+    val qrReader = ToolDefinition(
+        id = "files_qr_reader",
+        name = "QR Code Reader from Image",
+        shortDescription = "Batch decode QR codes and barcodes from one or more image files offline",
+        category = ToolCategory.FILES,
+        tags = listOf("qr", "barcode", "decode", "image", "batch"),
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.TEXT,
+        popularRank = 15,
+        addedOrder = 199,
+        supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
+        actionLabel = "Decode QR Images",
+        supportsBatch = true
+    )
+
+    val secureToken = ToolDefinition(
+        id = "files_secure_token",
+        name = "Secure Random Token Generator",
+        shortDescription = "Generate cryptographic API tokens, Base64URL keys, hex secrets & passphrases",
+        category = ToolCategory.FILES,
+        tags = listOf("token", "secret", "api key", "crypto", "random", "security"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.TEXT,
+        supportsLivePreview = true,
+        popularRank = 16,
+        addedOrder = 200,
+        options = listOf(
+            ToolOption.SelectOption("format", "Token Format", listOf("Base64URL", "Hexadecimal", "Alphanumeric", "Passphrase (Words)"), "Base64URL"),
+            ToolOption.SliderOption("bytesOrLen", "Byte / Word Length", 16f, 64f, 4f, 32f),
+            ToolOption.SliderOption("count", "Count", 1f, 15f, 1f, 5f)
+        ),
+        actionLabel = "Generate Tokens"
+    )
+
+    val all = listOf(zipTool, inspector, sha256Verify, duplicateFinder, typeDetector, qrReader, secureToken)
 }
 
 class ZipArchiveTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {

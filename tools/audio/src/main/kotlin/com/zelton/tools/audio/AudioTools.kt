@@ -25,6 +25,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.io.WavWriter
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
@@ -152,7 +153,76 @@ object AudioDescriptors {
         actionLabel = "Render Waveform"
     )
 
-    val all = listOf(trim, convert, metadata, speed, volume, waveform)
+    val recorder = ToolDefinition(
+        id = "audio_recorder",
+        name = "Audio Recorder",
+        shortDescription = "Record microphone audio locally with live amplitude waveform & WAV/M4A save",
+        category = ToolCategory.AUDIO,
+        tags = listOf("audio", "record", "mic", "voice", "wav"),
+        inputType = ToolInputType.NONE,
+        outputType = ToolOutputType.AUDIO,
+        popularRank = 13,
+        addedOrder = 177,
+        specialUiKey = "audio_recorder",
+        actionLabel = "Open Recorder",
+        usageGuide = "Tap Record to capture microphone audio locally at 44.1 kHz 16-bit PCM, preview playback, and save as WAV or M4A."
+    )
+
+    val voiceExport = ToolDefinition(
+        id = "audio_voice_export",
+        name = "Voice Recorder Export",
+        shortDescription = "Export voice memos to AAC (.m4a) or uncompressed PCM (.wav) cleanly",
+        category = ToolCategory.AUDIO,
+        tags = listOf("voice", "export", "m4a", "aac", "wav"),
+        inputType = ToolInputType.AUDIO,
+        outputType = ToolOutputType.AUDIO,
+        popularRank = 29,
+        addedOrder = 178,
+        supportedExtensions = listOf("wav", "m4a", "aac", "mp3", "ogg"),
+        options = listOf(
+            ToolOption.SelectOption("format", "Native Export Format", listOf("M4A (AAC)", "WAV (16-bit PCM)"), "M4A (AAC)")
+        ),
+        actionLabel = "Export Voice",
+        usageGuide = "Exports natively encoded M4A (AAC) or WAV (PCM) using Android's MediaCodec & Media3 Transformer."
+    )
+
+    val fade = ToolDefinition(
+        id = "audio_fade",
+        name = "Audio Fade In / Out",
+        shortDescription = "Apply smooth fade-in and fade-out amplitude envelopes and export WAV",
+        category = ToolCategory.AUDIO,
+        tags = listOf("audio", "fade", "fade in", "fade out", "dsp"),
+        inputType = ToolInputType.AUDIO,
+        outputType = ToolOutputType.AUDIO,
+        popularRank = 31,
+        addedOrder = 179,
+        supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
+        options = listOf(
+            ToolOption.SliderOption("fadeInSec", "Fade In (sec)", 0f, 10f, 0.5f, 2f, " s"),
+            ToolOption.SliderOption("fadeOutSec", "Fade Out (sec)", 0f, 10f, 0.5f, 2f, " s")
+        ),
+        actionLabel = "Apply Fade"
+    )
+
+    val silenceRemover = ToolDefinition(
+        id = "audio_silence_remover",
+        name = "Audio Silence Remover",
+        shortDescription = "Detect and trim quiet pauses from lectures or voice recordings locally",
+        category = ToolCategory.AUDIO,
+        tags = listOf("audio", "silence", "trim", "lecture", "voice"),
+        inputType = ToolInputType.AUDIO,
+        outputType = ToolOutputType.AUDIO,
+        popularRank = 22,
+        addedOrder = 180,
+        supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
+        options = listOf(
+            ToolOption.SliderOption("thresholdDb", "Silence Threshold", -60f, -15f, 5f, -35f, " dB"),
+            ToolOption.SliderOption("minSilenceMs", "Min Silence Span", 200f, 2000f, 100f, 400f, " ms")
+        ),
+        actionLabel = "Remove Silence"
+    )
+
+    val all = listOf(trim, convert, metadata, speed, volume, waveform, recorder, voiceExport, fade, silenceRemover)
 }
 
 object AudioPcmEngine {
@@ -319,46 +389,8 @@ object AudioPcmEngine {
         return PcmData(shorts, activeSampleRate, activeChannels)
     }
 
-    fun writeWav(samples: ShortArray, sampleRate: Int, channels: Int, outFile: File) {
-        require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
-        require(channels in 1..8) { "Channel count must be between 1 and 8: $channels" }
-        require(samples.isNotEmpty()) { "PCM samples cannot be empty" }
-        val dataBytesLong = samples.size.toLong() * 2L
-        require(dataBytesLong <= Int.MAX_VALUE - 36L) { "WAV payload exceeds RIFF size limit" }
-        val dataBytes = dataBytesLong.toInt()
-        val byteRateLong = sampleRate.toLong() * channels.toLong() * 2L
-        require(byteRateLong <= Int.MAX_VALUE.toLong()) { "WAV byte rate overflows 32-bit header" }
-        val byteRate = byteRateLong.toInt()
-
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + dataBytes)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16)
-            putShort(1)
-            putShort(channels.toShort())
-            putInt(sampleRate)
-            putInt(byteRate)
-            putShort((channels * 2).toShort())
-            putShort(16)
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(dataBytes)
-        }.array()
-
-        outFile.outputStream().use { out ->
-            out.write(header)
-            val chunkBuffer = ByteBuffer.allocate(WAV_STREAM_CHUNK_SHORTS * 2).order(ByteOrder.LITTLE_ENDIAN)
-            var offset = 0
-            while (offset < samples.size) {
-                val count = minOf(WAV_STREAM_CHUNK_SHORTS, samples.size - offset)
-                chunkBuffer.clear()
-                chunkBuffer.asShortBuffer().put(samples, offset, count)
-                out.write(chunkBuffer.array(), 0, count * 2)
-                offset += count
-            }
-        }
-    }
+    fun writeWav(samples: ShortArray, sampleRate: Int, channels: Int, outFile: File) =
+        WavWriter.writeWav(samples, sampleRate, channels, outFile)
 }
 
 @OptIn(UnstableApi::class)

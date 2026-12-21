@@ -1,21 +1,21 @@
 # Zelton Tool Catalogue
 
-Every tool listed below has a complete native Android/Kotlin implementation registered in `ToolRegistry` (104 total tools across 9 categories).
+Every tool listed below has a complete native Android/Kotlin implementation registered in `ToolRegistry` (**200 total tools across 12 categories**).
 
-## Implemented Tools (104)
+## Implemented Tools (200)
 
-### Image (`:tools:image` — 21 tools)
-- `image_compress` — Image Compressor (JPEG / WebP quality slider & byte delta)
-- `image_convert` — Image Converter (JPEG / PNG / WebP)
-- `image_resize` — Image Resizer (custom dimensions with optional aspect lock)
+### Image (`:tools:image` — 31 tools)
+- `image_compress` — Image Compressor (JPEG / WebP quality slider & byte delta, batch-capable)
+- `image_convert` — Image Converter (JPEG / PNG / WebP, batch-capable)
+- `image_resize` — Image Resizer (custom dimensions with optional aspect lock, batch-capable)
 - `image_crop` — Image Cropper (1:1, 4:3, 16:9, center inset %)
-- `image_rotate` — Image Rotator (90°, 180°, 270°, 45°)
+- `image_rotate` — Image Rotator (90°, 180°, 270°, custom angle)
 - `image_flip` — Image Flipper (horizontal, vertical, both)
 - `image_filters` — Image Filters (brightness, contrast, saturation via `ColorMatrix`)
 - `image_grayscale` — Grayscale Converter
 - `image_sepia` — Sepia Filter
-- `image_watermark` — Watermark Creator (custom text, position, opacity)
-- `image_metadata` — Image Metadata Viewer (EXIF viewer + optional metadata strip export)
+- `image_watermark` — Watermark Creator (custom text, position, opacity, batch-capable)
+- `image_metadata` — Image Metadata Viewer (EXIF viewer + optional metadata strip export, batch-capable)
 - `image_color_extract` — Color Extractor (dominant HEX/RGB percentages)
 - `image_palette` — Palette Generator (5-color visual swatch PNG)
 - `image_pixelate` — Image Pixelator
@@ -26,8 +26,18 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `image_contact_sheet` — Contact Sheet Generator (multi-image grid)
 - `image_to_pdf` — Image-to-PDF (multi-image native `PdfDocument`)
 - `image_bg_remove` — Background Removal (solid/white/green-screen chroma key to transparent PNG)
+- `image_handwriting_preview` — Handwriting Font Previewer (render notes on lined/cream paper PNG)
+- `image_signature_creator` — Signature Creator (`signature_pad` canvas to transparent PNG / SVG)
+- `image_id_photo` — ID Photo Maker (35×45 mm, College ID, Admit Card at 300 DPI)
+- `image_passport_photo` — Passport Photo Resizer (US 2×2 in, India/Schengen/UK 35×45 mm & 4×6 print sheets)
+- `image_dpi_calc` — Image DPI Calculator (print size ↔ pixel dimensions)
+- `image_aspect_ratio` — Image Aspect Ratio Calculator (ratio reduction & scaled dimensions)
+- `image_favicon_gen` — Favicon Generator (16, 32, 48, 180 & 192px PNGs + ICO, batch-capable)
+- `image_app_icon_gen` — App Icon Generator (Android mdpi..xxxhdpi & Play Store 512px PNGs, batch-capable)
+- `image_social_resizer` — Social Media Post Resizer (Instagram, YouTube Thumbnail, LinkedIn & X presets)
+- `image_certificate_gen` — Certificate Generator (landscape achievement certificate in PDF & PNG)
 
-### PDF (`:tools:pdf` — 12 tools)
+### PDF (`:tools:pdf` — 18 tools)
 - `pdf_merge` — Merge PDF
 - `pdf_split` — Split PDF (page range or every page separately)
 - `pdf_rotate` — Rotate PDF
@@ -40,8 +50,22 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `pdf_delete_pages` — Delete PDF Pages
 - `pdf_watermark` — Add Watermark
 - `pdf_page_count` — PDF Page Counter
+- `pdf_page_numbers` — PDF Page Number Adder (customizable page numbering across pages)
+- `pdf_protect` — PDF Password Protection (local AES-128 encryption)
+- `pdf_unlock` — PDF Password Unlocker (decrypt authorized password-protected PDFs)
+- `pdf_text_search` — PDF Text Search (keyword search with matching page numbers & lines)
+- `pdf_page_size` — PDF Page Size Converter (resize to A4, Letter, Legal or A5)
+- `pdf_compare` — PDF Comparison Tool (page-by-page diff for added, removed or changed text)
 
-### Developer (`:tools:developer` — 24 tools)
+### Documents (`:tools:documents` — 6 tools)
+- `doc_docx_to_pdf` — Word (DOCX) to PDF (ECMA-376 OOXML parser to paginated PDF)
+- `doc_pdf_to_docx` — PDF to Word (DOCX) (extract PDF page text into editable `.docx`)
+- `doc_resume_builder` — Resume / CV Builder (ATS-friendly Resume PDF & text copy)
+- `doc_cover_letter` — Cover Letter Generator (tailored cover letter with PDF/TXT export)
+- `doc_citation_gen` — Citation Generator (APA 7, MLA 9, Chicago 17, IEEE & Harvard)
+- `doc_bibliography_gen` — Bibliography Generator (sorted multi-source APA/MLA/Chicago/IEEE/Harvard or BibTeX)
+
+### Developer (`:tools:developer` — 39 tools)
 - `dev_json_format` — JSON Formatter
 - `dev_json_validate` — JSON Validator
 - `dev_json_minify` — JSON Minifier
@@ -66,6 +90,48 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `dev_http_builder` — HTTP Request Builder (offline cURL + optional live HTTP request)
 - `dev_qr_gen` — QR Generator (ZXing PNG)
 - `dev_password` — Password Generator (`SecureRandom`)
+- `dev_html_preview` — HTML Preview Editor (`html_preview` sandboxed WebView live renderer)
+- `dev_css_gradient` — CSS Gradient Generator (linear, radial & conic multi-stop CSS)
+- `dev_css_shadow` — CSS Box Shadow Generator (layered box-shadow CSS)
+- `dev_css_flexbox` — CSS Flexbox Generator (`display:flex` layout CSS)
+- `dev_css_grid` — CSS Grid Generator (CSS Grid columns, rows, auto-fit & gaps)
+- `dev_svg_optimizer` — SVG Optimizer (minify SVG & strip `<script>` / event XSS vectors)
+- `dev_svg_to_png` — SVG to PNG Converter (offline SVG rasterizer to PNG)
+- `dev_js_playground` — JavaScript Playground (`js_playground` sandboxed WebView + console capture)
+- `dev_python_playground` — Python Playground (`PythonSubsetVm` offline Python 3 interpreter)
+- `dev_sql_playground` — SQL Query Playground (`sql_playground` in-memory SQLite with preloaded tables)
+- `dev_cron_gen` — Cron Expression Generator (validate 5-field UNIX cron & preview next runs)
+- `dev_ip_info` — IP Address Info (IPv4/IPv6 classification, binary & PTR)
+- `dev_ipv4_subnet` — IPv4 Subnet Calculator (CIDR network, broadcast, netmask & host range)
+- `dev_port_ref` — Network Port Reference (offline TCP/UDP port & protocol reference)
+- `dev_markdown_table` — Markdown Table Generator (CSV/TSV/pipe rows to Markdown table)
+
+### Student (`:tools:student` — 25 tools)
+- `student_gpa` — GPA Calculator (credit-weighted US 4.0 / 10-point GPA)
+- `student_cgpa` — CGPA Calculator (cumulative CGPA & university % formulas)
+- `student_sgpa` — SGPA Calculator (semester GPA from credits & grade points)
+- `student_pct_to_cgpa` — Percentage ↔ CGPA Converter (CBSE, MU/SPPU, 10-point & US 4.0)
+- `student_marks_pct` — Marks Percentage Calculator (Practical/Internal splits, Maharashtra HSC & MHT-CET/JEE helpers)
+- `student_exam_grade` — Exam Grade Calculator (weighted grade, US/UK/ECTS/India & needed final score)
+- `student_attendance` — Attendance Calculator (current %, safe skips & required classes)
+- `student_req_attendance` — Required Attendance Calculator (remaining semester lecture planner)
+- `student_timetable` — Study Timetable Generator (balanced daily & weekly schedules)
+- `student_planner` — Study Planner (syllabus breakdown into daily revision milestones)
+- `student_pomodoro` — Pomodoro Study Timer (`pomodoro_timer` 25/5/15 cycles & session counter)
+- `student_exam_countdown` — Exam Countdown (days, weeks & study hours remaining)
+- `student_assignment_tracker` — Assignment Deadline Tracker (urgency, due date & status ranking)
+- `student_flashcard_creator` — Flashcard Creator (Q&A deck formatter from notes)
+- `student_flashcard_quiz` — Flashcard Quiz (`flashcard_quiz` flip-card session with Room-saved decks)
+- `student_mcq_quiz` — Multiple Choice Quiz Generator (shuffled MCQ practice tests & answer keys)
+- `student_random_question` — Random Question Generator (randomized viva & practice questions)
+- `student_formula_sheet` — Formula Sheet Creator (Calculus, Physics, Chemistry, CS & custom sheets)
+- `student_sci_calc` — Scientific & STEM Calculator (expressions, Bin/Oct/Dec/Hex, derivatives, integrals & stats)
+- `student_matrix_calc` — Matrix Calculator (determinant, inverse, transpose, add, subtract & multiply)
+- `student_equation_solver` — Equation Solver (1-var linear, 2×2 / 3×3 Gaussian elimination & derivatives)
+- `student_quadratic` — Quadratic Equation Solver (discriminant, real/complex roots & vertex)
+- `student_physics_units` — Physics Unit Converter (Force, Energy, Pressure, Power, Frequency & Wavelength)
+- `student_chemistry_molarity` — Chemistry Molarity Calculator (Molarity, moles, solute mass & `C1V1 = C2V2`)
+- `student_periodic_table` — Periodic Table Explorer (all 118 elements with mass, config & group)
 
 ### Text (`:tools:text` — 13 tools)
 - `text_word_count` — Word & Character Counter
@@ -82,7 +148,7 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `text_find_replace` — Find and Replace
 - `text_diff` — Text Diff
 
-### Data (`:tools:data` — 9 tools)
+### Data (`:tools:data` — 19 tools)
 - `data_csv_to_json` — CSV to JSON
 - `data_json_to_csv` — JSON to CSV
 - `data_csv_viewer` — CSV Viewer
@@ -92,16 +158,30 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `data_json_viewer` — JSON Tree Explorer
 - `data_validate` — Data Validation
 - `data_sql_insert` — SQL INSERT Generator
+- `data_excel_to_json` — Excel (XLSX) to JSON (offline `.xlsx` parser via `OoxmlXlsxCodec`)
+- `data_json_to_excel` — JSON to Excel (XLSX) (real `.xlsx` workbook writer)
+- `data_excel_to_csv` — Excel (XLSX) to CSV (`.xlsx` worksheet rows to RFC-4180 CSV)
+- `data_tsv_to_csv` — TSV to CSV Converter
+- `data_formula_helper` — Spreadsheet Formula Helper (Excel & Google Sheets syntax reference)
+- `data_duplicate_finder` — Duplicate Data Finder (duplicate rows or key values in CSV)
+- `data_anonymizer` — PII Data Anonymizer (mask emails, phones, Aadhaar, PAN, SSN & cards)
+- `data_random_dataset` — Random Dataset Generator (synthetic CSV or JSON datasets)
+- `data_column_stats` — Column Statistics Calculator (count, nulls, unique, min, max, mean & std dev)
+- `data_chart_gen` — Data Visualization Generator (Bar, Line or Pie chart PNG from CSV)
 
-### Audio (`:tools:audio` — 6 tools)
+### Audio (`:tools:audio` — 10 tools)
 - `audio_trim` — Audio Trimmer (Media3)
 - `audio_convert` — Audio Converter (WAV PCM / M4A AAC)
 - `audio_metadata` — Audio Metadata Viewer
 - `audio_speed` — Audio Speed Adjustment (Media3 Sonic)
 - `audio_volume` — Audio Volume Adjustment (PCM DSP)
 - `audio_waveform` — Audio Waveform Viewer (PNG renderer)
+- `audio_recorder` — Audio Recorder (`audio_recorder` mic capture with live waveform & WAV save)
+- `audio_voice_export` — Voice Recorder Export (M4A AAC / 16-bit WAV PCM)
+- `audio_fade` — Audio Fade In / Out (envelope DSP to WAV)
+- `audio_silence_remover` — Audio Silence Remover (trim quiet pauses locally)
 
-### Video (`:tools:video` — 7 tools)
+### Video (`:tools:video` — 11 tools)
 - `video_compress` — Video Compressor (Media3 480p/720p/1080p)
 - `video_trim` — Video Trimmer (Media3)
 - `video_convert` — Video Converter (MP4 H.264 / H.265)
@@ -109,8 +189,20 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `video_thumbnail` — Video Thumbnail Extractor
 - `video_to_gif` — GIF Creator (GIF89a)
 - `gif_frames` — GIF Frame Extractor (GIF89a)
+- `video_gif_pro` — Video to GIF Converter (custom-width, high-FPS animated GIFs)
+- `video_subtitle_extractor` — Video Subtitle Extractor (embedded timed-text / SRT / WebVTT tracks)
+- `video_frame_capture` — Video Frame Capture (full-resolution PNG stills at exact seconds)
+- `video_aspect_ratio` — Video Aspect Ratio Converter (16:9, 9:16 Reels/Shorts, 1:1 Square, 4:5 Portrait)
 
-### Utilities (`:tools:utilities` — 10 tools)
+### GPS & Geo (`:tools:gps` — 6 tools)
+- `gps_geotag_live` — GPS Geotag Photo Studio (Live) (`gps_geotag_studio` Mode 1: Live GPS + Camera/Gallery + EXIF read-back)
+- `gps_geotag_custom` — Custom Location Geotagger (`gps_geotag_studio` Mode 2 & 3: Custom Map/City search + Existing EXIF editor & GPS strip)
+- `gps_coord_convert` — GPS Coordinate Converter (Decimal Degrees, DMS, DDM & UTM)
+- `gps_distance` — GPS Distance Calculator (Haversine km/mi/nm & compass bearing)
+- `gps_location_qr` — Location QR Code Generator (`geo:` URI, Google Maps & OpenStreetMap QR PNG)
+- `gps_exif_viewer` — Photo EXIF & GPS Viewer (inspect EXIF/GPS & optionally strip GPS)
+
+### Utilities (`:tools:utilities` — 15 tools)
 - `util_unit` — Unit Converter
 - `util_temperature` — Temperature Converter
 - `util_currency` — Currency Converter (offline math/reference rates + optional live FX sync)
@@ -121,13 +213,31 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `util_qr_scan` — QR Scanner (CameraX + ZXing interactive panel)
 - `util_calculator` — Calculator (interactive scientific expression panel)
 - `util_rng` — Random Number Generator
+- `util_world_clock` — World Clock (offline global city times & UTC offsets)
+- `util_timezone_convert` — Time Zone Converter (DST-aware IANA time zone conversion)
+- `util_loan_emi` — Loan EMI Calculator (EMI, total interest & amortization schedule)
+- `util_simple_interest` — Simple Interest Calculator (interest, maturity & annual breakdown)
+- `util_compound_interest` — Compound Interest Calculator (compounding frequency & yearly growth)
 
-### Files (`:tools:files` — 2 tools)
+### Files (`:tools:files` — 7 tools)
 - `files_zip` — ZIP Creator & Extractor
 - `files_inspector` — File Inspector & Checksum
+- `files_sha256_verify` — SHA-256 File Verifier (verify against trusted SHA-256/SHA-512 hash)
+- `files_duplicate_finder` — File Duplicate Finder (group identical files via SHA-256, batch-capable)
+- `files_type_detector` — File Type Detector (magic-byte header inspection & extension check)
+- `files_qr_reader` — QR Code Reader from Image (batch decode QR/barcodes from images, batch-capable)
+- `files_secure_token` — Secure Random Token Generator (API tokens, Base64URL keys, hex & passphrases)
+
+## Studio Workflows & Enhancements
+
+- **Student Hub (`HubScreens.kt`)**: Dedicated screen accessible from Home (`hub/student`) with tool search, Room-backed deadline/exam/timetable quick tracker (`student_items`), all 25 Student tools, and academic writing/citation shortcuts.
+- **Developer Center (`HubScreens.kt`)**: Dedicated screen accessible from Home (`hub/developer`) grouping sandboxed playgrounds (`dev_html_preview`, `dev_js_playground`, `dev_python_playground`, `dev_sql_playground`), CSS & SVG visual generators, and all 39 Developer tools.
+- **GPS Geotag Studio (`GpsGeotagStudioPanel.kt`)**: Flagship 3-mode studio (`1. Live GPS`, `2. Custom Map`, `3. EXIF Editor`) supporting camera/gallery import, explicit confirmation, non-JPEG-to-JPEG EXIF conversion, offline city index + optional OpenStreetMap Nominatim/Leaflet when online, GPS tag stripping, and EXIF read-back verification.
+- **Part 10 Studio & UX Enhancements**:
+  - `OutputFileViewerDialog` to inspect generated images, multi-page PDFs, ZIP entries, CSV tables, code/text, audio, video, and binary SHA-256/hex dumps before saving.
+  - **Extract to New Folder** / **Save All to New Folder** (`SafFileHelper.saveFilesToNewFolder`) and **Download All as ZIP** (`SafFileHelper.createZipArchiveFromGeneratedFiles`).
+  - Global `Ctrl+K` / `Cmd+K` Quick Search command dialog (`QuickSearchCommandDialog`), Tool Info bottom sheet (`usageGuide`, `supportedFormatsLabel`, `relatedToolIds`), and multi-file `supportsBatch` execution.
 
 ## Planned / Experimental Scope
 
-- **Offline OCR & Neural Subject Segmentation**: Not bundled in v1.0.0 to avoid multi-megabyte ML model bloat; Background Removal uses deterministic color/chroma segmentation.
-- **Encrypted / Password-Protected PDF Unlocking**: Planned via PDFBox standard security handler in a future release.
-- **Additional Reference Long-Tail Presets**: Social aspect-ratio templates, CSS/Design generators, and Finance calculators from the Jellykit reference are candidate future expansions using the existing `ZeltonTool` module pattern.
+- **Offline OCR & Neural Subject Segmentation**: Not bundled to avoid multi-megabyte ML model bloat; Background Removal uses deterministic color/chroma segmentation.

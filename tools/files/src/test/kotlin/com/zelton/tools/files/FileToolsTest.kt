@@ -199,7 +199,7 @@ class FileToolsTest {
             assertTrue(info.text.contains("MD5: 5d41402abc4b2a76b9719d911017c592"))
             assertTrue(info.text.contains("SHA-256: 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
             assertTrue(info.text.contains("(5 bytes)"))
-            assertEquals(2, FileDescriptors.all.size)
+            assertEquals(7, FileDescriptors.all.size)
         } finally {
             helloFile.delete()
         }

@@ -35,7 +35,8 @@ object TextDescriptors {
         popularRank = 5,
         sampleInput = "Zelton runs completely on your Android device.\nNo files leave your phone. Fast, private, offline.",
         options = listOf(
-            ToolOption.SliderOption("wpm", "Reading speed (WPM)", 100f, 400f, 10f, 238f, " wpm")
+            ToolOption.SliderOption("wpm", "Reading speed (WPM)", 100f, 400f, 10f, 238f, " wpm"),
+            ToolOption.TextOption("targetWords", "Assignment Word Limit Target (optional)", "500", "")
         ),
         actionLabel = "Analyze Text"
     )
@@ -285,8 +286,15 @@ class WordCountTool @Inject constructor() : ZeltonTool {
             .take(8)
             .joinToString("\n") { "${it.key}: ${it.value}" }
 
+        val targetWords = request.options["targetWords"]?.trim()?.toIntOrNull()?.takeIf { it > 0 }
         val report = buildString {
             appendLine("Words: ${wordsList.size}")
+            if (targetWords != null) {
+                val delta = targetWords - wordsList.size
+                val pct = (wordsList.size * 100.0 / targetWords).toInt()
+                val status = if (delta >= 0) "$delta words remaining ($pct% of $targetWords target)" else "${-delta} words OVER $targetWords limit ($pct%)"
+                appendLine("Assignment Target: $status")
+            }
             appendLine("Characters: $chars")
             appendLine("Characters (no spaces): $charsNoSpaces")
             appendLine("Sentences: $sentences")

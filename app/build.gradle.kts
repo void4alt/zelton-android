@@ -71,8 +71,11 @@ dependencies {
     implementation(project(":tools:data"))
     implementation(project(":tools:image"))
     implementation(project(":tools:pdf"))
+    implementation(project(":tools:documents"))
     implementation(project(":tools:audio"))
     implementation(project(":tools:video"))
+    implementation(project(":tools:student"))
+    implementation(project(":tools:gps"))
     implementation(project(":tools:utilities"))
     implementation(project(":tools:files"))
 
