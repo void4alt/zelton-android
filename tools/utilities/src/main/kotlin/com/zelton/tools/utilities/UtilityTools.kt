@@ -7,6 +7,8 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.ReaderException
+import com.google.zxing.Result
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.zelton.core.io.SafFileHelper
 import com.zelton.core.math.MathExpressionEvaluator
@@ -115,7 +117,8 @@ object UtilityDescriptors {
             ToolOption.TextOption("a", "Value A (or %)", "20", "20"),
             ToolOption.TextOption("b", "Value B (or Base)", "250", "250")
         ),
-        actionLabel = "Calculate Percentages"
+        actionLabel = "Calculate Percentages",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val age = ToolDefinition(
@@ -129,7 +132,8 @@ object UtilityDescriptors {
         supportsLivePreview = true,
         popularRank = 33,
         sampleInput = "1998-06-15",
-        actionLabel = "Calculate Age"
+        actionLabel = "Calculate Age",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val dateCalc = ToolDefinition(
@@ -147,7 +151,8 @@ object UtilityDescriptors {
             ToolOption.TextOption("endDate", "Second Date (YYYY-MM-DD)", "2026-12-31", "2026-12-31"),
             ToolOption.TextOption("offsetDays", "Add/Subtract Days from First Date", "30", "30")
         ),
-        actionLabel = "Calculate Dates"
+        actionLabel = "Calculate Dates",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val stopwatchTimer = ToolDefinition(
@@ -166,14 +171,16 @@ object UtilityDescriptors {
     val qrScanner = ToolDefinition(
         id = "util_qr_scan",
         name = "QR Scanner",
-        shortDescription = "Scan QR codes and barcodes offline using your device camera",
+        shortDescription = "Scan QR codes and barcodes offline via live camera or gallery image with smart actions",
         category = ToolCategory.UTILITIES,
-        tags = listOf("qr", "scanner", "camera", "barcode"),
-        inputType = ToolInputType.NONE,
-        outputType = ToolOutputType.NONE,
+        tags = listOf("qr", "scanner", "camera", "barcode", "wifi", "url"),
+        inputType = ToolInputType.IMAGE,
+        outputType = ToolOutputType.TEXT,
         popularRank = 10,
+        supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
+        supportedFormatsLabel = "QR, Aztec, DataMatrix, PDF417, EAN-13/8, UPC-A/E, Code 128/39",
         specialUiKey = "qr_scanner",
-        actionLabel = "Scan"
+        actionLabel = "Scan Image"
     )
 
     val calculator = ToolDefinition(
@@ -205,7 +212,8 @@ object UtilityDescriptors {
             ToolOption.SliderOption("count", "Count", 1f, 30f, 1f, 5f),
             ToolOption.ToggleOption("unique", "Unique values only", false)
         ),
-        actionLabel = "Generate Numbers"
+        actionLabel = "Generate Numbers",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val worldClock = ToolDefinition(
@@ -223,7 +231,8 @@ object UtilityDescriptors {
         options = listOf(
             ToolOption.SelectOption("format24", "Clock Format", listOf("24-Hour", "12-Hour"), "24-Hour")
         ),
-        actionLabel = "Show World Clock"
+        actionLabel = "Show World Clock",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val timeZoneConvert = ToolDefinition(
@@ -242,7 +251,8 @@ object UtilityDescriptors {
             ToolOption.SelectOption("fromZone", "From Time Zone", listOf("UTC", "Asia/Kolkata", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Tokyo", "Asia/Dubai", "Australia/Sydney"), "Asia/Kolkata"),
             ToolOption.SelectOption("toZone", "To Time Zone", listOf("UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo", "Asia/Dubai", "Australia/Sydney"), "America/New_York")
         ),
-        actionLabel = "Convert Time Zone"
+        actionLabel = "Convert Time Zone",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val loanEmi = ToolDefinition(
@@ -261,7 +271,8 @@ object UtilityDescriptors {
             ToolOption.TextOption("annualRate", "Annual Interest Rate (%)", "8.5", "8.5"),
             ToolOption.TextOption("tenureMonths", "Tenure (Months)", "60", "60")
         ),
-        actionLabel = "Calculate EMI"
+        actionLabel = "Calculate EMI",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val simpleInterest = ToolDefinition(
@@ -280,7 +291,8 @@ object UtilityDescriptors {
             ToolOption.TextOption("rate", "Annual Rate (%)", "7.5", "7.5"),
             ToolOption.TextOption("years", "Time (Years)", "3", "3")
         ),
-        actionLabel = "Calculate Simple Interest"
+        actionLabel = "Calculate Simple Interest",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val compoundInterest = ToolDefinition(
@@ -300,7 +312,8 @@ object UtilityDescriptors {
             ToolOption.TextOption("years", "Time (Years)", "5", "5"),
             ToolOption.SelectOption("frequency", "Compounding", listOf("Yearly (1)", "Half-Yearly (2)", "Quarterly (4)", "Monthly (12)", "Daily (365)"), "Monthly (12)")
         ),
-        actionLabel = "Calculate Compound Interest"
+        actionLabel = "Calculate Compound Interest",
+        specialUiKey = "util_finance_clock_studio"
     )
 
     val all = listOf(
@@ -750,19 +763,20 @@ class QrScannerTool @Inject constructor(
             val height = bmp.height
             val pixels = IntArray(width * height)
             bmp.getPixels(pixels, 0, width, 0, 0, width, height)
-            val source = RGBLuminanceSource(width, height, pixels)
-            val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
             val hints = mapOf(
                 DecodeHintType.TRY_HARDER to true,
                 DecodeHintType.ALSO_INVERTED to true
             )
-            val result = reader.decode(binaryBitmap, hints)
+            val (result, rotationDeg) = decodeWithRotationFallback(reader, pixels, width, height, hints)
+                ?: return ToolExecutionResult.Error("No QR code or barcode detected in image")
             ToolExecutionResult.TextOutput(
                 text = result.text,
                 stats = listOf(
                     StatItem("Format", result.barcodeFormat.name),
-                    StatItem("Length", "${result.text.length} chars")
-                )
+                    StatItem("Length", "${result.text.length} chars"),
+                    StatItem("Rotation", "${rotationDeg}°")
+                ),
+                secondaryPreview = result.barcodeFormat.name
             )
         } catch (ce: CancellationException) {
             throw ce
@@ -773,6 +787,81 @@ class QrScannerTool @Inject constructor(
         } finally {
             reader.reset()
             bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    private fun decodeWithRotationFallback(
+        reader: MultiFormatReader,
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        hints: Map<DecodeHintType, Any>
+    ): Pair<Result, Int>? {
+        val rotations = intArrayOf(0, 90, 180, 270)
+        for (deg in rotations) {
+            val (rotPixels, rotW, rotH) = rotatePixels(pixels, width, height, deg)
+            val source = RGBLuminanceSource(rotW, rotH, rotPixels)
+            val hybrid = BinaryBitmap(HybridBinarizer(source))
+            val decodedHybrid = try {
+                reader.decode(hybrid, hints)
+            } catch (_: ReaderException) {
+                null
+            } finally {
+                reader.reset()
+            }
+            if (decodedHybrid != null) return decodedHybrid to deg
+
+            val global = BinaryBitmap(GlobalHistogramBinarizer(source))
+            val decodedGlobal = try {
+                reader.decode(global, hints)
+            } catch (_: ReaderException) {
+                null
+            } finally {
+                reader.reset()
+            }
+            if (decodedGlobal != null) return decodedGlobal to deg
+        }
+        return null
+    }
+
+    private fun rotatePixels(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        degrees: Int
+    ): Triple<IntArray, Int, Int> {
+        return when (degrees) {
+            90 -> {
+                val out = IntArray(pixels.size)
+                for (y in 0 until height) {
+                    val rowOffset = y * width
+                    val destCol = height - 1 - y
+                    for (x in 0 until width) {
+                        out[x * height + destCol] = pixels[rowOffset + x]
+                    }
+                }
+                Triple(out, height, width)
+            }
+            180 -> {
+                val out = IntArray(pixels.size)
+                val last = pixels.size - 1
+                for (i in pixels.indices) {
+                    out[last - i] = pixels[i]
+                }
+                Triple(out, width, height)
+            }
+            270 -> {
+                val out = IntArray(pixels.size)
+                for (y in 0 until height) {
+                    val rowOffset = y * width
+                    for (x in 0 until width) {
+                        val destRow = width - 1 - x
+                        out[destRow * height + y] = pixels[rowOffset + x]
+                    }
+                }
+                Triple(out, height, width)
+            }
+            else -> Triple(pixels, width, height)
         }
     }
 }

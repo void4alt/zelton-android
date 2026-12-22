@@ -58,6 +58,7 @@ object VideoDescriptors {
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.VIDEO,
         popularRank = 16,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         options = listOf(
             ToolOption.SelectOption("height", "Target Resolution", listOf("480p", "720p", "1080p"), "720p")
@@ -92,6 +93,7 @@ object VideoDescriptors {
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.VIDEO,
         popularRank = 27,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm", "3gp"),
         options = listOf(
             ToolOption.SelectOption("codec", "Video Codec", listOf("H.264 (Compatible)", "H.265 (HEVC)"), "H.264 (Compatible)")
@@ -108,6 +110,7 @@ object VideoDescriptors {
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.TEXT,
         popularRank = 25,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         actionLabel = "Inspect Video"
     )
@@ -121,6 +124,7 @@ object VideoDescriptors {
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 24,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         options = listOf(
             ToolOption.SliderOption("count", "Frames to Extract", 1f, 8f, 1f, 4f)
@@ -167,6 +171,7 @@ object VideoDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 35,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("gif"),
         actionLabel = "Extract GIF Frames"
     )
@@ -181,6 +186,7 @@ object VideoDescriptors {
         outputType = ToolOutputType.TEXT,
         popularRank = 32,
         addedOrder = 182,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mkv", "mov", "webm"),
         options = listOf(
             ToolOption.SelectOption("format", "Output Format", listOf("SRT", "WebVTT"), "SRT")
@@ -198,6 +204,7 @@ object VideoDescriptors {
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 23,
         addedOrder = 183,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         options = listOf(
             ToolOption.TextOption("timestamps", "Timestamps in seconds (comma-separated)", "0.2, 0.8, 1.5", "0.2, 0.8")
@@ -215,6 +222,7 @@ object VideoDescriptors {
         outputType = ToolOutputType.VIDEO,
         popularRank = 19,
         addedOrder = 184,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         options = listOf(
             ToolOption.SelectOption("ratio", "Target Aspect Ratio", listOf("9:16 Vertical (Shorts/Reels)", "16:9 Landscape", "1:1 Square", "4:5 Portrait"), "9:16 Vertical (Shorts/Reels)"),

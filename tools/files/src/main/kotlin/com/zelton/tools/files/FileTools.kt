@@ -42,7 +42,8 @@ object FileDescriptors {
             ToolOption.SelectOption("mode", "Action", listOf("Create ZIP", "Extract ZIP"), "Create ZIP"),
             ToolOption.TextOption("folderName", "New Folder Name (on folder export)", "zelton_extracted", "zelton_extracted")
         ),
-        actionLabel = "Run ZIP Tool"
+        actionLabel = "Run ZIP Tool",
+        specialUiKey = "files_studio_pro"
     )
 
     val inspector = ToolDefinition(
@@ -54,7 +55,8 @@ object FileDescriptors {
         inputType = ToolInputType.FILE,
         outputType = ToolOutputType.TEXT,
         popularRank = 19,
-        actionLabel = "Inspect File"
+        actionLabel = "Inspect File",
+        specialUiKey = "files_studio_pro"
     )
 
     val sha256Verify = ToolDefinition(
@@ -71,7 +73,8 @@ object FileDescriptors {
             ToolOption.SelectOption("algorithm", "Digest Algorithm", listOf("SHA-256", "SHA-512", "MD5"), "SHA-256"),
             ToolOption.TextOption("expectedHash", "Expected Trusted Hash (paste from publisher)", "", "")
         ),
-        actionLabel = "Verify Checksum"
+        actionLabel = "Verify Checksum",
+        specialUiKey = "files_studio_pro"
     )
 
     val duplicateFinder = ToolDefinition(
@@ -85,6 +88,7 @@ object FileDescriptors {
         popularRank = 20,
         addedOrder = 197,
         actionLabel = "Scan for Duplicates",
+        specialUiKey = "files_studio_pro",
         supportsBatch = true
     )
 
@@ -98,7 +102,8 @@ object FileDescriptors {
         outputType = ToolOutputType.TEXT,
         popularRank = 18,
         addedOrder = 198,
-        actionLabel = "Detect File Signature"
+        actionLabel = "Detect File Signature",
+        specialUiKey = "files_studio_pro"
     )
 
     val qrReader = ToolDefinition(
@@ -112,6 +117,8 @@ object FileDescriptors {
         popularRank = 15,
         addedOrder = 199,
         supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
+        supportedFormatsLabel = "QR, Aztec, DataMatrix, PDF417, EAN-13/8, UPC-A/E, Code 128/39",
+        specialUiKey = "qr_batch_reader_studio",
         actionLabel = "Decode QR Images",
         supportsBatch = true
     )
@@ -132,7 +139,8 @@ object FileDescriptors {
             ToolOption.SliderOption("bytesOrLen", "Byte / Word Length", 16f, 64f, 4f, 32f),
             ToolOption.SliderOption("count", "Count", 1f, 15f, 1f, 5f)
         ),
-        actionLabel = "Generate Tokens"
+        actionLabel = "Generate Tokens",
+        specialUiKey = "files_studio_pro"
     )
 
     val all = listOf(zipTool, inspector, sha256Verify, duplicateFinder, typeDetector, qrReader, secureToken)

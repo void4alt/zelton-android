@@ -88,6 +88,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.smart.SmartPayloadParser
 import com.zelton.designsystem.components.BeeMascot
 import com.zelton.designsystem.components.BeeState
 import com.zelton.designsystem.components.LocalStatusBadge
@@ -421,13 +422,63 @@ fun ToolScreen(
                                 .widthIn(max = ZeltonSpacing.toolWidthMax)
                                 .fillMaxWidth()
                         ) {
+                            val onRemoveByUri: (String) -> Unit = { uri ->
+                                val idx = state.selectedFiles.indexOfFirst { it.uriString == uri }
+                                if (idx >= 0) viewModel.removeInputFile(idx)
+                            }
+                            val onSaveFolderWithName: (List<GeneratedFile>, String) -> Unit = { files, folderName ->
+                                if (files.isNotEmpty()) {
+                                    folderNameInput = folderName.ifBlank { "zelton_${def.id}" }
+                                    pendingFolderFiles = files
+                                    showBatchFolderDialog = true
+                                }
+                            }
+                            val onDownloadZipWithName: (List<GeneratedFile>, String) -> Unit = { files, zipName ->
+                                if (files.isNotEmpty()) {
+                                    viewModel.prepareZipDownload(
+                                        files,
+                                        zipName.ifBlank { "zelton_${def.id}_bundle.zip" }
+                                    ) { zipFile ->
+                                        createExportDoc.launch(zipFile.displayName)
+                                    }
+                                }
+                            }
                             when (def.specialUiKey) {
                                 "stopwatch_timer" -> StopwatchTimerPanel()
                                 "calculator" -> CalculatorPanel(
                                     onShowMessage = { msg -> showMessage(msg, false) }
                                 )
-                                "qr_scanner" -> QrScannerPanel(
-                                    onShowMessage = { msg -> showMessage(msg, false) }
+                                "qr_scanner" -> QrScannerProStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                                    onRunNow = viewModel::runNow,
+                                    onOpenTool = onOpenTool,
+                                    onShowMessage = showMessage
+                                )
+                                "qr_generator_studio" -> QrGeneratorProStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "qr_batch_reader_studio" -> QrBatchReaderStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImages = { multiFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onMoveFile = viewModel::moveInputFile,
+                                    onRunNow = viewModel::runNow,
+                                    onOpenTool = onOpenTool,
+                                    onShowMessage = showMessage
                                 )
                                 "gps_geotag_studio" -> GpsGeotagStudioPanel(
                                     initialToolId = def.id,
@@ -571,6 +622,219 @@ fun ToolScreen(
                                     onExportOutput = handleExportText,
                                     onShareOutput = handleShareText
                                 )
+                                "dev_network_crypto_studio" -> DevNetworkCryptoStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyOutput = handleCopyText,
+                                    onExportOutput = handleExportText,
+                                    onShareOutput = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "image_studio_pro" -> ImageStudioProPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onMoveFile = viewModel::moveInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it },
+                                    onSaveAllToNewFolder = onSaveFolderWithName,
+                                    onDownloadAllAsZip = onDownloadZipWithName
+                                )
+                                "pdf_doc_pro" -> PdfDocStudioProPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onMoveFile = viewModel::moveInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it },
+                                    onSaveAllToNewFolder = onSaveFolderWithName,
+                                    onDownloadAllAsZip = onDownloadZipWithName
+                                )
+                                "media_studio_pro" -> MediaAudioVideoStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onMoveFile = viewModel::moveInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it },
+                                    onSaveAllToNewFolder = onSaveFolderWithName,
+                                    onDownloadAllAsZip = onDownloadZipWithName
+                                )
+                                "data_studio_pro" -> DataStudioProPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onOpenTextFileClick = {
+                                        textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    },
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "text_studio_pro" -> TextStudioProPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onOpenTextFileClick = {
+                                        textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    },
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "student_studio_pro" -> StudentStudioProPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onOpenTextFileClick = {
+                                        textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    },
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "files_studio_pro" -> FilesSecurityStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onOpenTextFileClick = {
+                                        textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    },
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "util_finance_clock_studio" -> UtilityFinanceClockStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onOpenTextFileClick = {
+                                        textFileImporter.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    },
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onPickSingleFile = { mimes -> singleFilePicker.launch(mimes) },
+                                    onPickMultiFiles = { mimes -> multiFilePicker.launch(mimes) },
+                                    onRemoveFile = onRemoveByUri,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyText = handleCopyText,
+                                    onExportText = handleExportText,
+                                    onShareText = handleShareText,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
                             }
                         }
                     }
@@ -679,7 +943,9 @@ fun ToolScreen(
                         onShareFile = handleShareFile,
                         onViewFile = { inspectedFile = it },
                         onSaveAllToNewFolder = handleSaveAllToNewFolder,
-                        onDownloadAllAsZip = handleDownloadAllAsZip
+                        onDownloadAllAsZip = handleDownloadAllAsZip,
+                        onOpenTool = onOpenTool,
+                        onShowMessage = showMessage
                     )
                 }
             }
@@ -882,7 +1148,9 @@ private fun LazyListScope.standardToolItems(
     onShareFile: (GeneratedFile) -> Unit,
     onViewFile: (GeneratedFile) -> Unit,
     onSaveAllToNewFolder: (List<GeneratedFile>) -> Unit,
-    onDownloadAllAsZip: (List<GeneratedFile>) -> Unit
+    onDownloadAllAsZip: (List<GeneratedFile>) -> Unit,
+    onOpenTool: (String) -> Unit,
+    onShowMessage: (String, Boolean) -> Unit
 ) {
     // Item 1: Input section
     if (def.inputType == ToolInputType.TEXT) {
@@ -1317,6 +1585,30 @@ private fun LazyListScope.standardToolItems(
                             text = res.secondaryPreview.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
+                        )
+                    }
+                    val showSmartCard = remember(res.text) {
+                        val trimmed = res.text.trim()
+                        val hasStructuredPrefix = trimmed.startsWith("WIFI:", ignoreCase = true) ||
+                            trimmed.startsWith("BEGIN:VCARD", ignoreCase = true) ||
+                            trimmed.startsWith("upi://", ignoreCase = true) ||
+                            trimmed.startsWith("mailto:", ignoreCase = true) ||
+                            trimmed.startsWith("tel:", ignoreCase = true) ||
+                            trimmed.startsWith("smsto:", ignoreCase = true) ||
+                            trimmed.startsWith("sms:", ignoreCase = true) ||
+                            trimmed.startsWith("geo:", ignoreCase = true)
+                        val parsed = SmartPayloadParser.parse(res.text)
+                        hasStructuredPrefix ||
+                            parsed is SmartPayloadParser.ParsedPayload.Url ||
+                            parsed is SmartPayloadParser.ParsedPayload.JsonPayload ||
+                            SmartPayloadParser.extractUrls(res.text).isNotEmpty()
+                    }
+                    if (showSmartCard) {
+                        Spacer(Modifier.height(ZeltonSpacing.md))
+                        SmartPayloadActionCard(
+                            rawText = res.text,
+                            onOpenTool = onOpenTool,
+                            onShowMessage = onShowMessage
                         )
                     }
                 }

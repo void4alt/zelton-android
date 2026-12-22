@@ -1,11 +1,18 @@
 package com.zelton.tools.files
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.Result
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
+import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
+import org.json.JSONObject
 import com.zelton.core.io.SafFileHelper
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolDefinition
@@ -155,41 +162,189 @@ class BatchQrImageReaderTool @Inject constructor(private val saf: SafFileHelper)
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         if (request.inputUris.isEmpty()) return ToolExecutionResult.Error("Select one or more images containing QR/barcodes")
         val reader = MultiFormatReader()
-        val hints = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.ALSO_INVERTED to true)
+        val hints = mapOf(
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.ALSO_INVERTED to true
+        )
         val results = mutableListOf<String>()
+        val structured = JSONArray()
         var decodedCount = 0
+        val total = request.inputUris.size.coerceAtLeast(1)
+
         request.inputUris.forEachIndexed { idx, uri ->
             val meta = saf.inspectUri(uri)
-            val bytes = saf.readBytes(uri, maxBytes = 24L * 1024L * 1024L)
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            if (bmp == null) {
-                results.add("[${idx + 1}] ${meta.displayName}: Unable to decode image")
-                return@forEachIndexed
-            }
+            onProgress(idx.toFloat() / total.toFloat(), "Decoding ${meta.displayName}…")
+            var bmp: Bitmap? = null
             try {
-                val pixels = IntArray(bmp.width * bmp.height)
-                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                val source = RGBLuminanceSource(bmp.width, bmp.height, pixels)
-                val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
-                val decoded = runCatching { reader.decode(binaryBitmap, hints) }.getOrNull()
-                if (decoded != null) {
-                    decodedCount++
-                    results.add("[${idx + 1}] ${meta.displayName} (${decoded.barcodeFormat}):\n  ${decoded.text}")
-                } else {
-                    results.add("[${idx + 1}] ${meta.displayName}: No QR/barcode found")
+                val bytes = saf.readBytes(uri, maxBytes = 48L * 1024L * 1024L)
+                if (bytes.isEmpty()) {
+                    val errMsg = "Image file is empty (0 bytes)"
+                    results.add("[${idx + 1}] ${meta.displayName}: $errMsg")
+                    structured.put(buildBatchEntry(idx + 1, uri, meta.displayName, null, 0, errMsg))
+                    return@forEachIndexed
                 }
+                bmp = decodeSampledBitmap(bytes)
+                if (bmp == null || bmp.width <= 0 || bmp.height <= 0) {
+                    val errMsg = "Unable to decode image"
+                    results.add("[${idx + 1}] ${meta.displayName}: $errMsg")
+                    structured.put(buildBatchEntry(idx + 1, uri, meta.displayName, null, 0, errMsg))
+                    return@forEachIndexed
+                }
+                val width = bmp.width
+                val height = bmp.height
+                val pixels = IntArray(width * height)
+                bmp.getPixels(pixels, 0, width, 0, 0, width, height)
+                val decoded = decodeWithRotationFallback(reader, pixels, width, height, hints)
+                if (decoded != null) {
+                    val (res, rotationDeg) = decoded
+                    decodedCount++
+                    val rotNote = if (rotationDeg != 0) ", ${rotationDeg}°" else ""
+                    results.add("[${idx + 1}] ${meta.displayName} (${res.barcodeFormat}$rotNote):\n  ${res.text}")
+                    structured.put(buildBatchEntry(idx + 1, uri, meta.displayName, res, rotationDeg, null))
+                } else {
+                    val errMsg = "No QR/barcode found"
+                    results.add("[${idx + 1}] ${meta.displayName}: $errMsg")
+                    structured.put(buildBatchEntry(idx + 1, uri, meta.displayName, null, 0, errMsg))
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val errMsg = e.message ?: "Unable to decode image"
+                results.add("[${idx + 1}] ${meta.displayName}: $errMsg")
+                structured.put(buildBatchEntry(idx + 1, uri, meta.displayName, null, 0, errMsg))
             } finally {
                 reader.reset()
-                if (!bmp.isRecycled) bmp.recycle()
+                bmp?.let { if (!it.isRecycled) it.recycle() }
             }
         }
+        onProgress(1f, "Decoded $decodedCount/${request.inputUris.size} image(s)")
         if (decodedCount == 0 && request.inputUris.size == 1) {
             return ToolExecutionResult.Error("No QR code or barcode detected in image")
         }
         return ToolExecutionResult.TextOutput(
             text = results.joinToString("\n\n"),
-            stats = listOf(StatItem("Decoded", "$decodedCount/${request.inputUris.size}"))
+            stats = listOf(
+                StatItem("Decoded", "$decodedCount/${request.inputUris.size}"),
+                StatItem("Failed", "${request.inputUris.size - decodedCount}")
+            ),
+            secondaryPreview = structured.toString()
         )
+    }
+
+    private fun decodeSampledBitmap(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxDim = 2048
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        for (attempt in 0..1) {
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            try {
+                return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            } catch (_: OutOfMemoryError) {
+                sample *= 2
+            }
+        }
+        return null
+    }
+
+    private fun decodeWithRotationFallback(
+        reader: MultiFormatReader,
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        hints: Map<DecodeHintType, Any>
+    ): Pair<Result, Int>? {
+        val rotations = intArrayOf(0, 90, 180, 270)
+        for (deg in rotations) {
+            val (rotPixels, rotW, rotH) = rotatePixels(pixels, width, height, deg)
+            val source = RGBLuminanceSource(rotW, rotH, rotPixels)
+            val hybrid = BinaryBitmap(HybridBinarizer(source))
+            val decodedHybrid = try {
+                reader.decode(hybrid, hints)
+            } catch (_: ReaderException) {
+                null
+            } finally {
+                reader.reset()
+            }
+            if (decodedHybrid != null) return decodedHybrid to deg
+
+            val global = BinaryBitmap(GlobalHistogramBinarizer(source))
+            val decodedGlobal = try {
+                reader.decode(global, hints)
+            } catch (_: ReaderException) {
+                null
+            } finally {
+                reader.reset()
+            }
+            if (decodedGlobal != null) return decodedGlobal to deg
+        }
+        return null
+    }
+
+    private fun rotatePixels(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        degrees: Int
+    ): Triple<IntArray, Int, Int> {
+        return when (degrees) {
+            90 -> {
+                val out = IntArray(pixels.size)
+                for (y in 0 until height) {
+                    val rowOffset = y * width
+                    val destCol = height - 1 - y
+                    for (x in 0 until width) {
+                        out[x * height + destCol] = pixels[rowOffset + x]
+                    }
+                }
+                Triple(out, height, width)
+            }
+            180 -> {
+                val out = IntArray(pixels.size)
+                val last = pixels.size - 1
+                for (i in pixels.indices) {
+                    out[last - i] = pixels[i]
+                }
+                Triple(out, width, height)
+            }
+            270 -> {
+                val out = IntArray(pixels.size)
+                for (y in 0 until height) {
+                    val rowOffset = y * width
+                    for (x in 0 until width) {
+                        val destRow = width - 1 - x
+                        out[destRow * height + y] = pixels[rowOffset + x]
+                    }
+                }
+                Triple(out, height, width)
+            }
+            else -> Triple(pixels, width, height)
+        }
+    }
+
+    private fun buildBatchEntry(
+        index: Int,
+        uri: String,
+        displayName: String,
+        result: Result?,
+        rotationDeg: Int,
+        error: String?
+    ): JSONObject = JSONObject().apply {
+        put("index", index)
+        put("uri", uri)
+        put("displayName", displayName)
+        put("success", result != null)
+        put("format", result?.barcodeFormat?.name ?: "")
+        put("text", result?.text ?: "")
+        put("rotationDeg", rotationDeg)
+        put("error", error ?: "")
     }
 }
 

@@ -540,6 +540,8 @@ private fun ColorStudioPanel(
 ) {
     val colors = ZeltonTheme.colors
     val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val parsedRgb = remember(textFieldValue.text) { parseStudioColor(textFieldValue.text.trim()) ?: Triple(245, 184, 46) }
     val (r, g, b) = parsedRgb
     val previewColor = Color(r, g, b)
@@ -666,6 +668,8 @@ private fun ColorStudioPanel(
             ZeltonPrimaryButton(
                 text = def.actionLabel,
                 onClick = {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onRunNow()
                 },
@@ -716,7 +720,7 @@ private fun ContrastBadge(label: String, ratio: Double) {
 }
 
 @Composable
-private fun DevTextOutputActionsCard(
+internal fun DevTextOutputActionsCard(
     output: ToolExecutionResult.TextOutput,
     onCopyOutput: (String) -> Unit,
     onExportOutput: (ToolExecutionResult.TextOutput) -> Unit,

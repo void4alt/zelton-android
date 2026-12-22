@@ -38,7 +38,8 @@ object TextDescriptors {
             ToolOption.SliderOption("wpm", "Reading speed (WPM)", 100f, 400f, 10f, 238f, " wpm"),
             ToolOption.TextOption("targetWords", "Assignment Word Limit Target (optional)", "500", "")
         ),
-        actionLabel = "Analyze Text"
+        actionLabel = "Analyze Text",
+        specialUiKey = "text_studio_pro"
     )
 
     val caseConverter = ToolDefinition(
@@ -60,7 +61,8 @@ object TextDescriptors {
                 "Title Case"
             )
         ),
-        actionLabel = "Convert Case"
+        actionLabel = "Convert Case",
+        specialUiKey = "text_studio_pro"
     )
 
     val cleaner = ToolDefinition(
@@ -80,7 +82,8 @@ object TextDescriptors {
             ToolOption.ToggleOption("removeEmpty", "Remove empty lines", true),
             ToolOption.ToggleOption("straightQuotes", "Smart quotes to straight", true)
         ),
-        actionLabel = "Clean Text"
+        actionLabel = "Clean Text",
+        specialUiKey = "text_studio_pro"
     )
 
     val dedup = ToolDefinition(
@@ -98,7 +101,8 @@ object TextDescriptors {
             ToolOption.ToggleOption("ignoreCase", "Ignore case", false),
             ToolOption.ToggleOption("trimBeforeCompare", "Trim lines", true)
         ),
-        actionLabel = "Remove Duplicates"
+        actionLabel = "Remove Duplicates",
+        specialUiKey = "text_studio_pro"
     )
 
     val sort = ToolDefinition(
@@ -116,7 +120,8 @@ object TextDescriptors {
             ToolOption.SelectOption("order", "Sort Mode", listOf("A → Z", "Z → A", "Numeric", "Length", "Reverse", "Shuffle"), "A → Z"),
             ToolOption.ToggleOption("ignoreCase", "Case insensitive", true)
         ),
-        actionLabel = "Sort Lines"
+        actionLabel = "Sort Lines",
+        specialUiKey = "text_studio_pro"
     )
 
     val reverse = ToolDefinition(
@@ -133,7 +138,8 @@ object TextDescriptors {
         options = listOf(
             ToolOption.SelectOption("mode", "Reverse", listOf("Characters", "Words", "Lines"), "Characters")
         ),
-        actionLabel = "Reverse"
+        actionLabel = "Reverse",
+        specialUiKey = "text_studio_pro"
     )
 
     val readingTime = ToolDefinition(
@@ -151,7 +157,8 @@ object TextDescriptors {
             ToolOption.SliderOption("readWpm", "Reading WPM", 100f, 400f, 10f, 238f, " wpm"),
             ToolOption.SliderOption("speakWpm", "Speaking WPM", 80f, 250f, 10f, 130f, " wpm")
         ),
-        actionLabel = "Calculate Time"
+        actionLabel = "Calculate Time",
+        specialUiKey = "text_studio_pro"
     )
 
     val lorem = ToolDefinition(
@@ -168,7 +175,8 @@ object TextDescriptors {
             ToolOption.SelectOption("unit", "Unit", listOf("Paragraphs", "Sentences", "Words"), "Paragraphs"),
             ToolOption.SliderOption("count", "Count", 1f, 20f, 1f, 3f)
         ),
-        actionLabel = "Generate Lorem Ipsum"
+        actionLabel = "Generate Lorem Ipsum",
+        specialUiKey = "text_studio_pro"
     )
 
     val markdownConvert = ToolDefinition(
@@ -185,7 +193,8 @@ object TextDescriptors {
         options = listOf(
             ToolOption.SelectOption("target", "Output Format", listOf("HTML", "Plain Text"), "HTML")
         ),
-        actionLabel = "Convert Markdown"
+        actionLabel = "Convert Markdown",
+        specialUiKey = "text_studio_pro"
     )
 
     val htmlToText = ToolDefinition(
@@ -199,7 +208,8 @@ object TextDescriptors {
         supportsLivePreview = true,
         popularRank = 37,
         sampleInput = "<html><body><h1>Zelton</h1><p>Hello &amp; welcome!</p><script>alert(1)</script></body></html>",
-        actionLabel = "Strip HTML"
+        actionLabel = "Strip HTML",
+        specialUiKey = "text_studio_pro"
     )
 
     val extractor = ToolDefinition(
@@ -217,7 +227,8 @@ object TextDescriptors {
             ToolOption.SelectOption("kind", "Extract", listOf("URLs", "Emails", "Hashtags", "Mentions", "Numbers"), "URLs"),
             ToolOption.ToggleOption("unique", "Unique only", true)
         ),
-        actionLabel = "Extract"
+        actionLabel = "Extract",
+        specialUiKey = "text_studio_pro"
     )
 
     val findReplace = ToolDefinition(
@@ -237,7 +248,8 @@ object TextDescriptors {
             ToolOption.ToggleOption("useRegex", "Use Regex", false),
             ToolOption.ToggleOption("caseSensitive", "Case sensitive", true)
         ),
-        actionLabel = "Replace All"
+        actionLabel = "Replace All",
+        specialUiKey = "text_studio_pro"
     )
 
     val diff = ToolDefinition(
@@ -254,7 +266,8 @@ object TextDescriptors {
         options = listOf(
             ToolOption.TextOption("compareTo", "Compare with (Target)", "Second text", "line one\nline 2\nline three\nline four", multiline = true)
         ),
-        actionLabel = "Compare Text"
+        actionLabel = "Compare Text",
+        specialUiKey = "text_studio_pro"
     )
 
     val all = listOf(

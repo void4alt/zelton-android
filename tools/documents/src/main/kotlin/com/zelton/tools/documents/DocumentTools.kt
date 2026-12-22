@@ -43,6 +43,7 @@ object DocumentDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 14,
         addedOrder = 130,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("docx"),
         options = listOf(
             ToolOption.SelectOption("pageSize", "Page Size", listOf("A4 (595×842)", "US Letter (612×792)"), "A4 (595×842)")
@@ -63,6 +64,7 @@ object DocumentDescriptors {
         outputType = ToolOutputType.FILE,
         popularRank = 15,
         addedOrder = 131,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         actionLabel = "Convert PDF to DOCX",
         usageGuide = "Select a text-based PDF to convert its pages into an editable Word (.docx) document.",
@@ -80,6 +82,7 @@ object DocumentDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 17,
         addedOrder = 132,
+        specialUiKey = "pdf_doc_pro",
         sampleInput = "Name: Aarav Kulkarni\nTitle: Computer Engineering Undergraduate\nContact: aarav@example.edu | +91-9876543210 | Pune, IN\nSummary: Built offline-first Android apps in Kotlin & Jetpack Compose.\nEducation: B.E. Computer Engineering (CGPA 8.9/10), 2023–2027\nSkills: Kotlin, Jetpack Compose, SQL, Python, Git\nProjects: Zelton Local Utility Suite | Campus Attendance Tracker\nExperience: Android Intern at HoneyLab (May–Jul 2026)",
         options = listOf(
             ToolOption.SelectOption("accent", "Accent Style", listOf("Classic Slate", "Honey Amber", "Academic Navy"), "Academic Navy")
@@ -100,6 +103,7 @@ object DocumentDescriptors {
         supportsLivePreview = true,
         popularRank = 29,
         addedOrder = 133,
+        specialUiKey = "pdf_doc_pro",
         options = listOf(
             ToolOption.TextOption("applicant", "Your Name", "Aarav Kulkarni", "Aarav Kulkarni"),
             ToolOption.TextOption("role", "Target Role", "Android Engineering Intern", "Android Engineering Intern"),
@@ -123,6 +127,7 @@ object DocumentDescriptors {
         supportsLivePreview = true,
         popularRank = 21,
         addedOrder = 134,
+        specialUiKey = "pdf_doc_pro",
         options = listOf(
             ToolOption.SelectOption("style", "Citation Style", listOf("APA 7", "MLA 9", "Chicago 17", "IEEE", "Harvard", "All Styles"), "APA 7"),
             ToolOption.SelectOption("sourceType", "Source Type", listOf("Journal Article", "Book", "Website"), "Journal Article"),
@@ -148,6 +153,7 @@ object DocumentDescriptors {
         supportsLivePreview = true,
         popularRank = 25,
         addedOrder = 135,
+        specialUiKey = "pdf_doc_pro",
         sampleInput = "Knuth, Donald E. | Structured Programming | ACM Computing Surveys | 1974 | pp. 261-301\nCormen, Thomas H. | Introduction to Algorithms | MIT Press | 2022 | 4th ed.\nBerners-Lee, Tim | Information Management: A Proposal | CERN | 1989 | https://www.w3.org/History/1989/proposal.html",
         options = listOf(
             ToolOption.SelectOption("style", "Bibliography Style", listOf("APA 7", "MLA 9", "Chicago 17", "IEEE", "Harvard", "BibTeX"), "APA 7")

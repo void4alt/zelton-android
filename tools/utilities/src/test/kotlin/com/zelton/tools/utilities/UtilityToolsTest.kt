@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
 import com.google.zxing.qrcode.QRCodeWriter
 import com.zelton.core.io.SafFileHelper
 import com.zelton.domain.model.ToolExecutionRequest
@@ -195,6 +196,27 @@ class UtilityToolsTest {
                 as ToolExecutionResult.TextOutput
             assertEquals(payload, decoded.text)
             assertTrue(decoded.stats.any { it.value == "QR_CODE" })
+
+            // Vertical (90° rotated) 1D Code-128 barcode should succeed via rotation fallback
+            val barcodePayload = "ZELTON-90DEG-128"
+            val c128Matrix = MultiFormatWriter().encode(barcodePayload, BarcodeFormat.CODE_128, 320, 100)
+            val rotatedBmp = Bitmap.createBitmap(100, 320, Bitmap.Config.ARGB_8888)
+            for (y in 0 until c128Matrix.height) {
+                for (x in 0 until c128Matrix.width) {
+                    rotatedBmp.setPixel(c128Matrix.height - 1 - y, x, if (c128Matrix.get(x, y)) Color.BLACK else Color.WHITE)
+                }
+            }
+            val rotatedFile = File.createTempFile("rot_c128_", ".png", ctx.cacheDir)
+            try {
+                rotatedFile.outputStream().use { rotatedBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                rotatedBmp.recycle()
+                val rotDecoded = scanner.execute(ToolExecutionRequest(inputUris = listOf("file://${rotatedFile.absolutePath}")))
+                    as ToolExecutionResult.TextOutput
+                assertEquals(barcodePayload, rotDecoded.text)
+                assertTrue(rotDecoded.stats.any { it.label == "Format" && it.value == "CODE_128" })
+            } finally {
+                rotatedFile.delete()
+            }
         } finally {
             corruptFile.delete()
             blankFile.delete()

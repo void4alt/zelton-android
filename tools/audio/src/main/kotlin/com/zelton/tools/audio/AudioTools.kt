@@ -89,6 +89,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.AUDIO,
         popularRank = 24,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg", "flac"),
         options = listOf(
             ToolOption.SelectOption("format", "Target Format", listOf("WAV (PCM)", "M4A (AAC)"), "WAV (PCM)")
@@ -105,6 +106,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.TEXT,
         popularRank = 25,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg", "flac"),
         actionLabel = "Inspect Audio"
     )
@@ -118,6 +120,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.AUDIO,
         popularRank = 38,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav"),
         options = listOf(
             ToolOption.SliderOption("speed", "Speed Multiplier", 0.5f, 2.0f, 0.1f, 1.2f, "×")
@@ -134,6 +137,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.AUDIO,
         popularRank = 40,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
         options = listOf(
             ToolOption.SliderOption("gainPct", "Volume Gain", 25f, 300f, 25f, 150f, "%")
@@ -150,6 +154,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.IMAGE,
         popularRank = 37,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
         actionLabel = "Render Waveform"
     )
@@ -179,6 +184,7 @@ object AudioDescriptors {
         outputType = ToolOutputType.AUDIO,
         popularRank = 29,
         addedOrder = 178,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("wav", "m4a", "aac", "mp3", "ogg"),
         options = listOf(
             ToolOption.SelectOption("format", "Native Export Format", listOf("M4A (AAC)", "WAV (16-bit PCM)"), "M4A (AAC)")
@@ -197,6 +203,7 @@ object AudioDescriptors {
         outputType = ToolOutputType.AUDIO,
         popularRank = 31,
         addedOrder = 179,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
         options = listOf(
             ToolOption.SliderOption("fadeInSec", "Fade In (sec)", 0f, 10f, 0.5f, 2f, " s"),
@@ -215,6 +222,7 @@ object AudioDescriptors {
         outputType = ToolOutputType.AUDIO,
         popularRank = 22,
         addedOrder = 180,
+        specialUiKey = "media_studio_pro",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
         options = listOf(
             ToolOption.SliderOption("thresholdDb", "Silence Threshold", -60f, -15f, 5f, -35f, " dB"),

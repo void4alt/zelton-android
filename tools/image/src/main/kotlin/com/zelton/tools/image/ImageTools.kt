@@ -70,6 +70,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 2,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp", "bmp"),
         options = listOf(
             ToolOption.SelectOption("format", "Target Format", listOf("PNG", "JPEG", "WEBP"), "PNG"),
@@ -88,6 +89,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 9,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.TextOption("width", "Target Width (px)", "1080", "1080"),
@@ -125,6 +127,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 20,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("angle", "Angle", listOf("90°", "180°", "270°", "45°"), "90°")
@@ -141,6 +144,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 24,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("direction", "Direction", listOf("Horizontal", "Vertical", "Both"), "Horizontal")
@@ -176,6 +180,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 26,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         actionLabel = "Convert to Grayscale"
     )
@@ -189,6 +194,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 30,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         actionLabel = "Apply Sepia"
     )
@@ -222,6 +228,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.TEXT,
         popularRank = 18,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.ToggleOption("stripExif", "Export metadata-clean copy", false)
@@ -239,6 +246,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.TEXT,
         popularRank = 29,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("count", "Colors", 3f, 10f, 1f, 6f)
@@ -255,6 +263,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 31,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         actionLabel = "Generate Palette"
     )
@@ -268,6 +277,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 32,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("block", "Block Size", 4f, 64f, 4f, 16f, " px")
@@ -284,6 +294,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 33,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("radius", "Blur Radius", 2f, 20f, 1f, 6f, " px")
@@ -300,6 +311,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 35,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("amount", "Strength", 0.3f, 2.0f, 0.1f, 0.8f)
@@ -368,6 +380,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 21,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("direction", "Layout", listOf("Vertical", "Horizontal"), "Vertical")
@@ -384,6 +397,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 40,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("columns", "Columns", 2f, 5f, 1f, 3f)
@@ -400,6 +414,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.PDF,
         popularRank = 8,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         actionLabel = "Create PDF"
     )
@@ -413,6 +428,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 16,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("mode", "Background Target", listOf("Auto Corner", "White", "Green Screen"), "Auto Corner"),
@@ -431,6 +447,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.IMAGE,
         popularRank = 27,
         addedOrder = 157,
+        specialUiKey = "image_studio_pro",
         sampleInput = "Physics Notes — Ch. 4\nWork Done = F · d · cos(theta)\nAlways verify SI units before substituting!",
         options = listOf(
             ToolOption.SelectOption("style", "Script Style", listOf("Cursive Script", "Classic Serif", "Clean Sans", "Monospace Lab"), "Cursive Script"),
@@ -468,6 +485,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.IMAGE,
         popularRank = 19,
         addedOrder = 159,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("preset", "ID Size Preset", listOf("35×45 mm (413×531 px)", "25×35 mm (295×413 px)", "1×1 in Square (300×300 px)"), "35×45 mm (413×531 px)"),
@@ -486,6 +504,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 14,
         addedOrder = 160,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("standard", "Country Standard", listOf("US 2×2 in (600×600 px)", "India / UK / EU 35×45 mm (413×531 px)", "China 33×48 mm (390×567 px)"), "India / UK / EU 35×45 mm (413×531 px)"),
@@ -505,6 +524,7 @@ object ImageDescriptors {
         supportsLivePreview = true,
         popularRank = 34,
         addedOrder = 161,
+        specialUiKey = "image_studio_pro",
         options = listOf(
             ToolOption.TextOption("widthPx", "Image Width (px)", "2400", "2400"),
             ToolOption.TextOption("heightPx", "Image Height (px)", "3000", "3000"),
@@ -524,6 +544,7 @@ object ImageDescriptors {
         supportsLivePreview = true,
         popularRank = 37,
         addedOrder = 162,
+        specialUiKey = "image_studio_pro",
         options = listOf(
             ToolOption.TextOption("width", "Width", "1920", "1920"),
             ToolOption.TextOption("height", "Height", "1080", "1080"),
@@ -542,6 +563,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 23,
         addedOrder = 163,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
         actionLabel = "Generate Favicons",
         supportsBatch = true
@@ -557,6 +579,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 25,
         addedOrder = 164,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("png", "jpg", "jpeg", "webp"),
         options = listOf(
             ToolOption.ToggleOption("rounded", "Apply rounded icon mask", false)
@@ -575,6 +598,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.IMAGE,
         popularRank = 17,
         addedOrder = 165,
+        specialUiKey = "image_studio_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("preset", "Platform Preset", listOf("Instagram Square (1080×1080)", "Instagram Portrait (1080×1350)", "Instagram Story / Reel (1080×1920)", "YouTube Thumbnail (1280×720)", "LinkedIn Link (1200×627)", "X / Twitter Post (1600×900)"), "YouTube Thumbnail (1280×720)"),
@@ -593,6 +617,7 @@ object ImageDescriptors {
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 29,
         addedOrder = 166,
+        specialUiKey = "image_studio_pro",
         options = listOf(
             ToolOption.TextOption("recipient", "Recipient Name", "Aarav Kulkarni", "Aarav Kulkarni"),
             ToolOption.TextOption("title", "Certificate Title", "Certificate of Achievement", "Certificate of Achievement"),

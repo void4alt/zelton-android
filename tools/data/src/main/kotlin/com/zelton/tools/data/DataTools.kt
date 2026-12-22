@@ -53,7 +53,8 @@ object DataDescriptors {
             ToolOption.ToggleOption("detectTypes", "Detect numbers & booleans", true),
             ToolOption.ToggleOption("nestDotted", "Nest dotted headers (a.b)", false)
         ),
-        actionLabel = "Convert to JSON"
+        actionLabel = "Convert to JSON",
+        specialUiKey = "data_studio_pro"
     )
 
     val jsonToCsv = ToolDefinition(
@@ -71,7 +72,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SelectOption("delimiter", "Delimiter", listOf("Comma", "Semicolon", "Tab", "Pipe"), "Comma")
         ),
-        actionLabel = "Convert to CSV"
+        actionLabel = "Convert to CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val csvViewer = ToolDefinition(
@@ -89,7 +91,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SelectOption("delimiter", "Delimiter", listOf("Comma", "Semicolon", "Tab", "Pipe"), "Comma")
         ),
-        actionLabel = "Inspect CSV"
+        actionLabel = "Inspect CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val csvCleaner = ToolDefinition(
@@ -109,7 +112,8 @@ object DataDescriptors {
             ToolOption.ToggleOption("dropEmpty", "Drop blank rows", true),
             ToolOption.ToggleOption("dedup", "Deduplicate rows", true)
         ),
-        actionLabel = "Clean CSV"
+        actionLabel = "Clean CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val csvMerger = ToolDefinition(
@@ -127,7 +131,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.TextOption("secondCsv", "Second CSV", "id,name\n2,Bob", "id,name\n2,Bob", multiline = true)
         ),
-        actionLabel = "Merge CSVs"
+        actionLabel = "Merge CSVs",
+        specialUiKey = "data_studio_pro"
     )
 
     val csvSplitter = ToolDefinition(
@@ -145,7 +150,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SliderOption("rowsPerFile", "Data rows per file", 1f, 500f, 1f, 2f)
         ),
-        actionLabel = "Split CSV"
+        actionLabel = "Split CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val jsonViewer = ToolDefinition(
@@ -160,7 +166,8 @@ object DataDescriptors {
         popularRank = 28,
         supportedExtensions = listOf("json"),
         sampleInput = "{\"user\":{\"id\":7,\"roles\":[\"admin\",\"dev\"]},\"active\":true}",
-        actionLabel = "Explore Tree"
+        actionLabel = "Explore Tree",
+        specialUiKey = "data_studio_pro"
     )
 
     val dataValidate = ToolDefinition(
@@ -177,7 +184,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SelectOption("format", "Format", listOf("Auto", "CSV", "JSON"), "Auto")
         ),
-        actionLabel = "Validate Data"
+        actionLabel = "Validate Data",
+        specialUiKey = "data_studio_pro"
     )
 
     val sqlInsert = ToolDefinition(
@@ -194,7 +202,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.TextOption("tableName", "Table Name", "users", "users")
         ),
-        actionLabel = "Generate SQL"
+        actionLabel = "Generate SQL",
+        specialUiKey = "data_studio_pro"
     )
 
     val excelToJson = ToolDefinition(
@@ -212,7 +221,8 @@ object DataDescriptors {
             ToolOption.SliderOption("sheetIndex", "Sheet Number", 1f, 5f, 1f, 1f),
             ToolOption.ToggleOption("hasHeader", "First row is header", true)
         ),
-        actionLabel = "Convert XLSX to JSON"
+        actionLabel = "Convert XLSX to JSON",
+        specialUiKey = "data_studio_pro"
     )
 
     val jsonToExcel = ToolDefinition(
@@ -230,7 +240,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.TextOption("sheetName", "Sheet Name", "Data", "Data")
         ),
-        actionLabel = "Export to XLSX"
+        actionLabel = "Export to XLSX",
+        specialUiKey = "data_studio_pro"
     )
 
     val excelToCsv = ToolDefinition(
@@ -247,7 +258,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SliderOption("sheetIndex", "Sheet Number", 1f, 5f, 1f, 1f)
         ),
-        actionLabel = "Convert XLSX to CSV"
+        actionLabel = "Convert XLSX to CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val tsvToCsv = ToolDefinition(
@@ -263,7 +275,8 @@ object DataDescriptors {
         addedOrder = 170,
         supportedExtensions = listOf("tsv"),
         sampleInput = "id\tname\tcity\n1\tAda\tPune, IN\n2\tBob\tDelhi",
-        actionLabel = "Convert TSV to CSV"
+        actionLabel = "Convert TSV to CSV",
+        specialUiKey = "data_studio_pro"
     )
 
     val formulaHelper = ToolDefinition(
@@ -278,7 +291,8 @@ object DataDescriptors {
         popularRank = 26,
         addedOrder = 171,
         sampleInput = "LOOKUP",
-        actionLabel = "Search Formulas"
+        actionLabel = "Search Formulas",
+        specialUiKey = "data_studio_pro"
     )
 
     val duplicateFinder = ToolDefinition(
@@ -296,7 +310,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.TextOption("keyColumn", "Key Column Name (blank = full row)", "email", "email")
         ),
-        actionLabel = "Find Duplicates"
+        actionLabel = "Find Duplicates",
+        specialUiKey = "data_studio_pro"
     )
 
     val anonymizer = ToolDefinition(
@@ -314,7 +329,8 @@ object DataDescriptors {
         options = listOf(
             ToolOption.SelectOption("mode", "Masking Mode", listOf("Partial Mask (a***@***.com)", "Full Redact ([REDACTED])"), "Partial Mask (a***@***.com)")
         ),
-        actionLabel = "Anonymize PII"
+        actionLabel = "Anonymize PII",
+        specialUiKey = "data_studio_pro"
     )
 
     val randomDataset = ToolDefinition(
@@ -331,7 +347,8 @@ object DataDescriptors {
             ToolOption.SliderOption("rows", "Row Count", 5f, 100f, 5f, 15f),
             ToolOption.SelectOption("format", "Output Format", listOf("CSV", "JSON"), "CSV")
         ),
-        actionLabel = "Generate Dataset"
+        actionLabel = "Generate Dataset",
+        specialUiKey = "data_studio_pro"
     )
 
     val columnStats = ToolDefinition(
@@ -346,7 +363,8 @@ object DataDescriptors {
         popularRank = 24,
         addedOrder = 175,
         sampleInput = "student,score,hours\nAda,95,8\nBob,82,5\nMaya,91,7\nLeo,76,4",
-        actionLabel = "Analyze Columns"
+        actionLabel = "Analyze Columns",
+        specialUiKey = "data_studio_pro"
     )
 
     val chartGen = ToolDefinition(
@@ -364,7 +382,8 @@ object DataDescriptors {
             ToolOption.SelectOption("chartType", "Chart Type", listOf("Bar Chart", "Line Chart", "Pie Chart"), "Bar Chart"),
             ToolOption.TextOption("title", "Chart Title", "Performance Breakdown", "Performance Breakdown")
         ),
-        actionLabel = "Render Chart PNG"
+        actionLabel = "Render Chart PNG",
+        specialUiKey = "data_studio_pro"
     )
 
     val all = listOf(

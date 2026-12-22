@@ -5,6 +5,7 @@ import android.graphics.Color
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.zelton.core.io.SafFileHelper
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
@@ -297,6 +298,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 12,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IlplbHRvbiIsImlhdCI6MTUxNjIzOTAyMn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
         actionLabel = "Decode JWT"
     )
@@ -311,6 +313,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 15,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SelectOption("version", "Version", listOf("v4 (Random)", "v7 (Time-ordered)"), "v4 (Random)"),
             ToolOption.SliderOption("count", "Quantity", 1f, 50f, 1f, 5f),
@@ -350,6 +353,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 11,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "zelton-local-hash",
         options = listOf(
             ToolOption.SelectOption("algo", "Algorithm", listOf("All", "SHA-256", "SHA-512", "MD5", "SHA-1"), "All"),
@@ -368,6 +372,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 19,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "1764920000",
         actionLabel = "Convert Timestamp"
     )
@@ -431,6 +436,7 @@ object DevDescriptors {
         supportsLivePreview = false,
         requiresNetwork = true,
         popularRank = 29,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "{\"hello\":\"zelton\"}",
         options = listOf(
             ToolOption.SelectOption("method", "HTTP Method", listOf("GET", "POST", "PUT", "PATCH", "DELETE"), "GET"),
@@ -451,8 +457,12 @@ object DevDescriptors {
         outputType = ToolOutputType.IMAGE,
         supportsLivePreview = false,
         popularRank = 7,
+        specialUiKey = "qr_generator_studio",
         sampleInput = "https://github.com/void4alt/zelton-android",
         options = listOf(
+            ToolOption.SelectOption("eccLevel", "Error Correction", listOf("L (7%)", "M (15%)", "Q (25%)", "H (30%)"), "M (15%)"),
+            ToolOption.SelectOption("fgColor", "Foreground", listOf("#000000", "#24170F", "#1E3A8A", "#7C2D12", "#065F46"), "#000000"),
+            ToolOption.SelectOption("bgColor", "Background", listOf("#FFFFFF", "#FFF5DF", "#F8FAFC", "#FEF3C7"), "#FFFFFF"),
             ToolOption.SliderOption("sizePx", "Size (px)", 256f, 1024f, 64f, 512f, " px")
         ),
         actionLabel = "Generate QR Code"
@@ -468,6 +478,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 8,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SliderOption("length", "Length", 8f, 64f, 1f, 20f, " chars"),
             ToolOption.SliderOption("count", "Count", 1f, 15f, 1f, 5f),
@@ -506,6 +517,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 24,
         addedOrder = 143,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SelectOption("type", "Gradient Type", listOf("Linear", "Radial", "Conic"), "Linear"),
             ToolOption.SliderOption("angle", "Angle (deg)", 0f, 360f, 15f, 135f, "°"),
@@ -527,6 +539,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 26,
         addedOrder = 144,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SliderOption("offsetX", "Offset X", -40f, 40f, 2f, 0f, " px"),
             ToolOption.SliderOption("offsetY", "Offset Y", -40f, 40f, 2f, 12f, " px"),
@@ -549,6 +562,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 27,
         addedOrder = 145,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SelectOption("direction", "flex-direction", listOf("row", "column", "row-reverse", "column-reverse"), "row"),
             ToolOption.SelectOption("justify", "justify-content", listOf("flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"), "space-between"),
@@ -570,6 +584,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 28,
         addedOrder = 146,
+        specialUiKey = "dev_network_crypto_studio",
         options = listOf(
             ToolOption.SliderOption("columns", "Columns", 1f, 12f, 1f, 3f),
             ToolOption.SliderOption("rows", "Rows", 1f, 8f, 1f, 2f),
@@ -590,6 +605,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 22,
         addedOrder = 147,
+        specialUiKey = "dev_network_crypto_studio",
         supportedExtensions = listOf("svg"),
         sampleInput = "<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\">\n  <!-- comment -->\n  <circle cx=\"50\" cy=\"50\" r=\"40\" fill=\"#F59E0B\" />\n</svg>",
         options = listOf(
@@ -608,6 +624,7 @@ object DevDescriptors {
         outputType = ToolOutputType.IMAGE,
         popularRank = 21,
         addedOrder = 148,
+        specialUiKey = "dev_network_crypto_studio",
         supportedExtensions = listOf("svg"),
         sampleInput = "<svg viewBox=\"0 0 120 120\" xmlns=\"http://www.w3.org/2000/svg\"><rect x=\"10\" y=\"10\" width=\"100\" height=\"100\" rx=\"20\" fill=\"#F59E0B\"/><circle cx=\"60\" cy=\"60\" r=\"28\" fill=\"#1E293B\"/></svg>",
         options = listOf(
@@ -673,6 +690,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 25,
         addedOrder = 152,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "*/15 * * * *",
         options = listOf(
             ToolOption.SelectOption("preset", "Preset (used if input blank)", listOf("Every 15 Minutes", "Every Minute", "Hourly at :00", "Daily at 09:00", "Weekdays at 08:30"), "Every 15 Minutes")
@@ -691,6 +709,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 30,
         addedOrder = 153,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "192.168.1.42",
         actionLabel = "Inspect IP"
     )
@@ -706,6 +725,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 29,
         addedOrder = 154,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "10.0.14.55/22",
         actionLabel = "Calculate Subnet"
     )
@@ -721,6 +741,7 @@ object DevDescriptors {
         supportsLivePreview = true,
         popularRank = 35,
         addedOrder = 155,
+        specialUiKey = "dev_network_crypto_studio",
         sampleInput = "5432",
         actionLabel = "Search Ports"
     )
@@ -2018,7 +2039,19 @@ class QrGeneratorTool @Inject constructor(
         val content = request.textInput.trim()
         if (content.isEmpty()) return ToolExecutionResult.Error("Enter text or a URL to encode")
         val size = request.optionInt("sizePx", 512).coerceIn(128, 2048)
-        val hints = mapOf(EncodeHintType.MARGIN to 2)
+        val eccLabel = request.optionString("eccLevel", "M (15%)")
+        val eccLevel = when {
+            eccLabel.startsWith("L", ignoreCase = true) -> ErrorCorrectionLevel.L
+            eccLabel.startsWith("Q", ignoreCase = true) -> ErrorCorrectionLevel.Q
+            eccLabel.startsWith("H", ignoreCase = true) -> ErrorCorrectionLevel.H
+            else -> ErrorCorrectionLevel.M
+        }
+        val fgColor = parseHexColor(request.optionString("fgColor", "#000000"), Color.BLACK)
+        val bgColor = parseHexColor(request.optionString("bgColor", "#FFFFFF"), Color.WHITE)
+        val hints = mapOf(
+            EncodeHintType.MARGIN to 2,
+            EncodeHintType.ERROR_CORRECTION to eccLevel
+        )
         val matrix = try {
             QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
         } catch (e: Exception) {
@@ -2030,7 +2063,7 @@ class QrGeneratorTool @Inject constructor(
             val pixels = IntArray(size * size)
             for (y in 0 until size) {
                 for (x in 0 until size) {
-                    pixels[y * size + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
+                    pixels[y * size + x] = if (matrix.get(x, y)) fgColor else bgColor
                 }
             }
             bmp.setPixels(pixels, 0, size, 0, 0, size, size)
@@ -2038,7 +2071,11 @@ class QrGeneratorTool @Inject constructor(
             outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "image/png", outFile.length())),
-                stats = listOf(StatItem("Resolution", "${size}×${size}"), StatItem("Size", SafFileHelper.formatBytes(outFile.length()))),
+                stats = listOf(
+                    StatItem("Resolution", "${size}×${size}"),
+                    StatItem("ECC", eccLevel.name),
+                    StatItem("Size", SafFileHelper.formatBytes(outFile.length()))
+                ),
                 message = "QR code generated"
             )
         } catch (e: Exception) {
@@ -2047,6 +2084,13 @@ class QrGeneratorTool @Inject constructor(
         } finally {
             bmp.recycle()
         }
+    }
+
+    private fun parseHexColor(raw: String, fallback: Int): Int {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return fallback
+        val normalized = if (clean.startsWith("#")) clean else "#$clean"
+        return runCatching { Color.parseColor(normalized) }.getOrDefault(fallback)
     }
 }
 

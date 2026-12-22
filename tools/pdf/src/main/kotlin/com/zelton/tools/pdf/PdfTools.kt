@@ -110,6 +110,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 19,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SelectOption("degrees", "Rotation", listOf("90", "180", "270"), "90")
@@ -126,6 +127,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 12,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SliderOption("quality", "JPEG Quality", 25f, 95f, 5f, 65f, "%"),
@@ -143,6 +145,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 13,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SelectOption("format", "Format", listOf("PNG", "JPEG"), "PNG"),
@@ -160,6 +163,7 @@ object PdfDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.PDF,
         popularRank = 14,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         actionLabel = "Build PDF"
     )
@@ -173,6 +177,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.TEXT,
         popularRank = 17,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         actionLabel = "Extract Text"
     )
@@ -186,6 +191,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.TEXT,
         popularRank = 27,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.ToggleOption("strip", "Export metadata-clean copy", false)
@@ -236,6 +242,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 34,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("text", "Watermark Text", "CONFIDENTIAL", "CONFIDENTIAL"),
@@ -253,6 +260,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.TEXT,
         popularRank = 35,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         actionLabel = "Count Pages"
     )
@@ -267,6 +275,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 23,
         addedOrder = 136,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SelectOption("position", "Position", listOf("Bottom Center", "Bottom Right", "Top Right"), "Bottom Center"),
@@ -286,6 +295,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 18,
         addedOrder = 137,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("password", "User Password (required)", "Enter password", "zelton123")
@@ -303,6 +313,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 20,
         addedOrder = 138,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("password", "Current PDF Password", "Enter password", "zelton123")
@@ -320,6 +331,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.TEXT,
         popularRank = 24,
         addedOrder = 139,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("query", "Search Query", "keyword", "Zelton"),
@@ -338,6 +350,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.PDF,
         popularRank = 28,
         addedOrder = 140,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SelectOption("targetSize", "Target Page Size", listOf("A4", "Letter", "Legal", "A5"), "A4")
@@ -355,6 +368,7 @@ object PdfDescriptors {
         outputType = ToolOutputType.TEXT,
         popularRank = 29,
         addedOrder = 141,
+        specialUiKey = "pdf_doc_pro",
         supportedExtensions = listOf("pdf"),
         actionLabel = "Compare PDFs"
     )

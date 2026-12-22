@@ -46,6 +46,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("scale", "Grading Scale", listOf("US 4.0", "10-Point"), "US 4.0")
         ),
         actionLabel = "Calculate GPA",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter one course per line as: Course, Credits, Grade (e.g. Calculus, 4, A or Math, 4, 9.0).",
         relatedToolIds = listOf("student_cgpa", "student_sgpa", "student_pct_to_cgpa")
     )
@@ -68,6 +69,7 @@ object StudentDescriptors {
             ToolOption.TextOption("customOffset", "Custom Offset (if Custom)", "0", "0")
         ),
         actionLabel = "Calculate CGPA",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter each semester as: Label, Credits, SGPA (or just SGPA per line for equal-weight average).",
         relatedToolIds = listOf("student_sgpa", "student_pct_to_cgpa", "student_gpa")
     )
@@ -88,6 +90,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("system", "Grade System", listOf("10-Point (O=10, A+=9, A=8...)", "US 4.0"), "10-Point (O=10, A+=9, A=8...)")
         ),
         actionLabel = "Calculate SGPA",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter subjects one per line: Subject, Credits, Grade (O/A+/A/B+/B/C/P/F or numeric 0–10).",
         relatedToolIds = listOf("student_cgpa", "student_gpa", "student_marks_pct")
     )
@@ -110,6 +113,7 @@ object StudentDescriptors {
             ToolOption.TextOption("customScale", "Custom Multiplier (optional)", "", "")
         ),
         actionLabel = "Convert",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter a percentage (0–100) or CGPA (0–10 / 0–4) and pick your board or university conversion rule.",
         relatedToolIds = listOf("student_cgpa", "student_marks_pct", "student_exam_grade")
     )
@@ -131,6 +135,7 @@ object StudentDescriptors {
             ToolOption.TextOption("totalOverride", "Total Max Marks Override (optional)", "", "")
         ),
         actionLabel = "Calculate Marks %",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter subjects as: Subject, TheoryScored/TheoryMax, PracticalOrInternalScored/Max (or Scored/Max). Supports HSC & CET/JEE reference estimators.",
         relatedToolIds = listOf("student_pct_to_cgpa", "student_exam_grade", "student_cgpa")
     )
@@ -152,6 +157,7 @@ object StudentDescriptors {
             ToolOption.TextOption("targetGradePct", "Target Final % (to compute needed final)", "85", "85")
         ),
         actionLabel = "Compute Grade",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter graded components as: Component, Score%, Weight% (remaining weight is assumed to be your Final Exam).",
         relatedToolIds = listOf("student_gpa", "student_marks_pct", "student_attendance")
     )
@@ -174,6 +180,7 @@ object StudentDescriptors {
             ToolOption.TextOption("customPct", "Custom Target %", "75", "75")
         ),
         actionLabel = "Check Attendance",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter attended and total classes held and choose your college attendance threshold.",
         relatedToolIds = listOf("student_req_attendance", "student_timetable", "student_planner")
     )
@@ -196,6 +203,7 @@ object StudentDescriptors {
             ToolOption.SliderOption("targetPct", "Target Attendance %", 50f, 95f, 5f, 75f, "%")
         ),
         actionLabel = "Plan Attendance",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter classes conducted so far plus remaining scheduled classes to know exact attendance requirements.",
         relatedToolIds = listOf("student_attendance", "student_timetable", "student_exam_countdown")
     )
@@ -218,6 +226,7 @@ object StudentDescriptors {
             ToolOption.SliderOption("blockMin", "Session Length", 30f, 90f, 15f, 60f, " min")
         ),
         actionLabel = "Generate Timetable",
+        specialUiKey = "student_studio_pro",
         usageGuide = "List subjects one per line as Subject:Priority (High/Medium/Low). Saves cleanly to text or calendar notes.",
         relatedToolIds = listOf("student_planner", "student_pomodoro", "student_exam_countdown")
     )
@@ -239,6 +248,7 @@ object StudentDescriptors {
             ToolOption.ToggleOption("includeRevision", "Reserve final 20% for mock tests", true)
         ),
         actionLabel = "Build Study Plan",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Paste syllabus chapters/topics (one per line) and choose how many days remain.",
         relatedToolIds = listOf("student_timetable", "student_exam_countdown", "student_assignment_tracker")
     )
@@ -275,6 +285,7 @@ object StudentDescriptors {
             ToolOption.TextOption("refDate", "Reference Today (YYYY-MM-DD, blank=today)", "", "")
         ),
         actionLabel = "Check Countdowns",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter exams one per line as: Exam Name, YYYY-MM-DD. Also manage saved exams in Student Hub.",
         relatedToolIds = listOf("student_assignment_tracker", "student_planner", "student_timetable")
     )
@@ -295,6 +306,7 @@ object StudentDescriptors {
             ToolOption.TextOption("refDate", "Reference Today (YYYY-MM-DD, blank=today)", "", "")
         ),
         actionLabel = "Sort Deadlines",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter lines as: Title | YYYY-MM-DD | Priority | Status. Persistent assignment tracking is also available in Student Hub.",
         relatedToolIds = listOf("student_exam_countdown", "student_planner", "text_word_count")
     )
@@ -316,6 +328,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("exportFormat", "Export Format", listOf("Formatted Cards", "CSV (Anki-ready)", "JSON"), "Formatted Cards")
         ),
         actionLabel = "Build Flashcards",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Write one card per line using ' :: ' or tab or '=' to separate Front (Question) and Back (Answer).",
         relatedToolIds = listOf("student_flashcard_quiz", "student_mcq_quiz", "student_formula_sheet")
     )
@@ -353,6 +366,7 @@ object StudentDescriptors {
             ToolOption.ToggleOption("includeAnswerKey", "Include answer key at bottom", true)
         ),
         actionLabel = "Generate MCQ Quiz",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Format each line as: Question | CorrectAnswer* | Distractor1 | Distractor2 | Distractor3 (mark correct option with *).",
         relatedToolIds = listOf("student_random_question", "student_flashcard_quiz", "student_flashcard_creator")
     )
@@ -372,6 +386,7 @@ object StudentDescriptors {
             ToolOption.SliderOption("count", "Questions to Pick", 1f, 20f, 1f, 3f)
         ),
         actionLabel = "Draw Questions",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter one question/topic per line. Zelton draws a fair, non-repeating random selection using SecureRandom.",
         relatedToolIds = listOf("student_mcq_quiz", "student_flashcard_quiz", "student_formula_sheet")
     )
@@ -392,6 +407,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("subject", "Built-in Subject Pack", listOf("Calculus & Algebra", "Physics Mechanics & EM", "Chemistry Physical", "Computer Science & DSA", "Custom Input Only"), "Calculus & Algebra")
         ),
         actionLabel = "Create Formula Sheet",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Choose a built-in STEM pack and optionally add your own notes/formulas in the input box.",
         relatedToolIds = listOf("student_sci_calc", "student_physics_units", "student_chemistry_molarity")
     )
@@ -415,6 +431,7 @@ object StudentDescriptors {
             ToolOption.TextOption("upperBound", "Integral Upper Limit b", "2", "2")
         ),
         actionLabel = "Evaluate",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Supports sin/cos/tan/asin/acos/atan, ln/log10/log2, sqrt, ^, !, pi, e; Base conversion (e.g. 255, 0xFF, 0b1010); Polynomial d/dx (e.g. 3x^3 - 2x + 5); Definite integral ∫; or comma-separated stats / nCr(n,r).",
         relatedToolIds = listOf("student_equation_solver", "student_quadratic", "student_matrix_calc")
     )
@@ -436,6 +453,7 @@ object StudentDescriptors {
             ToolOption.TextOption("matrixB", "Matrix B (for Add/Sub/Multiply)", "1 2\n3 4", "1 2\n3 4", multiline = true)
         ),
         actionLabel = "Compute Matrix",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter Matrix A rows separated by newlines and values by spaces or commas.",
         relatedToolIds = listOf("student_equation_solver", "student_sci_calc", "student_quadratic")
     )
@@ -456,6 +474,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("mode", "Solver Mode", listOf("Linear System [A|b] Rows", "Single Linear (ax + b = c)", "Symbolic Derivative d/dx"), "Linear System [A|b] Rows")
         ),
         actionLabel = "Solve Equation",
+        specialUiKey = "student_studio_pro",
         usageGuide = "For systems, enter each equation's coefficients + constant per line (e.g. 2x+y=5 and x-y=1 -> '2, 1, 5' and '1, -1, 1').",
         relatedToolIds = listOf("student_quadratic", "student_matrix_calc", "student_sci_calc")
     )
@@ -477,6 +496,7 @@ object StudentDescriptors {
             ToolOption.TextOption("c", "Constant c", "6", "6")
         ),
         actionLabel = "Solve Quadratic",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter coefficients a, b, and c (with a != 0). Handles both real and complex conjugate roots.",
         relatedToolIds = listOf("student_equation_solver", "student_sci_calc", "student_matrix_calc")
     )
@@ -498,6 +518,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("sourceUnit", "Input Unit", listOf("SI Base (J / N / Pa / W)", "Kilo (kJ / kN / kPa / kW)", "Alt 1 (cal / dyn / bar / hp)", "Alt 2 (eV / lbf / atm / MW)"), "SI Base (J / N / Pa / W)")
         ),
         actionLabel = "Convert Physics Unit",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Enter a numeric value, choose the physical quantity, and select the input unit.",
         relatedToolIds = listOf("student_chemistry_molarity", "student_formula_sheet", "util_unit")
     )
@@ -520,6 +541,7 @@ object StudentDescriptors {
             ToolOption.TextOption("volumeOrC2", "Solution Volume (L) / Target C2 (mol/L)", "0.5", "0.5")
         ),
         actionLabel = "Calculate Molarity",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Compute molarity M = (mass / molarMass) / Volume(L), required grams, or final diluted volume V2.",
         relatedToolIds = listOf("student_periodic_table", "student_physics_units", "student_formula_sheet")
     )
@@ -540,6 +562,7 @@ object StudentDescriptors {
             ToolOption.SelectOption("categoryFilter", "Category Filter", listOf("All", "Nonmetal", "Noble Gas", "Alkali Metal", "Alkaline Earth Metal", "Transition Metal", "Metalloid", "Halogen", "Lanthanide", "Actinide"), "All")
         ),
         actionLabel = "Explore Elements",
+        specialUiKey = "student_studio_pro",
         usageGuide = "Search by element name, symbol (e.g. Fe, Au), or atomic number (1–118), or leave blank to list by category.",
         relatedToolIds = listOf("student_chemistry_molarity", "student_formula_sheet", "student_physics_units")
     )
