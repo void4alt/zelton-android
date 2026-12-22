@@ -157,8 +157,8 @@ internal fun GpsGeotagStudioPanel(
     var lonInput by rememberSaveable { mutableStateOf("73.8567") }
     var altInput by rememberSaveable { mutableStateOf("") }
     var dateTimeInput by rememberSaveable { mutableStateOf("") }
-    var placeNoteInput by rememberSaveable { mutableStateOf("Pune, India") }
-    var lastAutoPlaceNote by rememberSaveable { mutableStateOf("Pune, India") }
+    var placeNoteInput by rememberSaveable { mutableStateOf("Pune, Maharashtra, India") }
+    var lastAutoPlaceNote by rememberSaveable { mutableStateOf("Pune, Maharashtra, India") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var convertNonJpeg by rememberSaveable { mutableStateOf(true) }
     var confirmLiveWrite by rememberSaveable { mutableStateOf(true) }
@@ -443,7 +443,6 @@ internal fun GpsGeotagStudioPanel(
                             latitude = parsedLat,
                             longitude = parsedLon,
                             altitudeMeters = altInput.trim().toDoubleOrNull(),
-                            accuracyMeters = gpsAccuracyMeters,
                             dateTimeOriginal = dateTimeInput,
                             stampTheme = stampTheme,
                             showMiniMap = showMiniMap,
@@ -451,7 +450,7 @@ internal fun GpsGeotagStudioPanel(
                             showTimestamp = showTimestamp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(8.dp)
+                                .padding(6.dp)
                         )
                     }
                 }
@@ -950,7 +949,6 @@ private fun LiveGpsBannerPreviewOverlay(
     latitude: Double,
     longitude: Double,
     altitudeMeters: Double?,
-    accuracyMeters: Float?,
     dateTimeOriginal: String,
     stampTheme: String,
     showMiniMap: Boolean,
@@ -958,123 +956,273 @@ private fun LiveGpsBannerPreviewOverlay(
     showTimestamp: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val (bg, border, badgeBg, badgeText, titleColor, bodyColor, mutedColor) = when (stampTheme) {
+    val palette = when (stampTheme) {
         "light" -> BannerPreviewColors(
-            bg = Color(0xE6FFFFFF),
+            bg = Color(0xEBFFFFFF),
             border = Color(0x330F172A),
-            badgeBg = Color(0x1A0284C7),
-            badgeText = Color(0xFF0284C7),
             title = Color(0xFF0F172A),
             body = Color(0xFF334155),
-            muted = Color(0xFF64748B)
+            miniMapBg = Color(0xFFE2E8F0),
+            miniMapGrid = Color(0xFFCBD5E1),
+            miniMapBorder = Color(0x880F172A),
+            bluePin = Color(0xFF2563EB),
+            greenCal = Color(0xFF16A34A)
         )
         "honey" -> BannerPreviewColors(
-            bg = Color(0xE024170F),
+            bg = Color(0xE324170F),
             border = Color(0x66FFC83D),
-            badgeBg = Color(0x2EFFC83D),
-            badgeText = Color(0xFFFFC83D),
             title = Color(0xFFFFF7E6),
             body = Color(0xFFFDE68A),
-            muted = Color(0xFFD6B88D)
+            miniMapBg = Color(0xFF1A110B),
+            miniMapGrid = Color(0xFF3D291C),
+            miniMapBorder = Color(0xAAFFC83D),
+            bluePin = Color(0xFF3B82F6),
+            greenCal = Color(0xFF22C55E)
         )
         else -> BannerPreviewColors(
-            bg = Color(0xD9141822),
+            bg = Color(0xE0060709),
             border = Color(0x44FFFFFF),
-            badgeBg = Color(0x2638BDF8),
-            badgeText = Color(0xFF38BDF8),
             title = Color.White,
-            body = Color(0xFFE2E8F0),
-            muted = Color(0xFF94A3B8)
+            body = Color(0xFFE5E7EB),
+            miniMapBg = Color(0xFF0E1726),
+            miniMapGrid = Color(0xFF1E293B),
+            miniMapBorder = Color(0xCCFFFFFF),
+            bluePin = Color(0xFF2563EB),
+            greenCal = Color(0xFF22C55E)
         )
     }
 
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = bg,
-        border = BorderStroke(1.dp, border),
-        modifier = modifier.fillMaxWidth()
+    val (headline, fullAddress) = remember(placeNote, latitude, longitude) {
+        GpsStampRenderer.splitHeadlineAndAddress(placeNote, latitude, longitude)
+    }
+    val altPart = if (altitudeMeters != null && altitudeMeters.isFinite()) {
+        String.format(Locale.US, " · Alt %.0fm", altitudeMeters)
+    } else ""
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End
     ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Protruding top-right GPS tab ONLY
+        Surface(
+            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
+            color = palette.bg,
+            border = BorderStroke(1.dp, palette.border)
         ) {
-            if (showMiniMap) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (stampTheme == "light") Color(0xFFE2E8F0) else Color(0xFF0E1726)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocationOn,
-                        contentDescription = null,
-                        tint = if (stampTheme == "honey") Color(0xFFFFC83D) else Color(0xFFEF4444),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = badgeBg
-                ) {
-                    Text(
-                        text = "ZELTON GPS",
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeText,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Canvas(modifier = Modifier.size(14.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val topY = h * 0.25f
+                    val botY = h * 0.95f
+                    val fold = h * 0.10f
+                    val p1 = Path().apply {
+                        moveTo(0f, topY + fold); lineTo(w * 0.34f, topY)
+                        lineTo(w * 0.34f, botY - fold); lineTo(0f, botY); close()
+                    }
+                    val p2 = Path().apply {
+                        moveTo(w * 0.34f, topY); lineTo(w * 0.67f, topY + fold)
+                        lineTo(w * 0.67f, botY); lineTo(w * 0.34f, botY - fold); close()
+                    }
+                    val p3 = Path().apply {
+                        moveTo(w * 0.67f, topY + fold); lineTo(w, topY)
+                        lineTo(w, botY); lineTo(w * 0.67f, botY); close()
+                    }
+                    drawPath(p1, Color(0xFF4ADE80))
+                    drawPath(p2, Color(0xFF38BDF8))
+                    drawPath(p3, Color(0xFF22C55E))
+                    val cx = w * 0.5f
+                    val r = w * 0.21f
+                    val headY = h * 0.28f
+                    drawCircle(Color(0xFFEF4444), radius = r, center = Offset(cx, headY))
+                    val tip = Path().apply {
+                        moveTo(cx - r * 0.85f, headY + r * 0.35f)
+                        lineTo(cx, h * 0.72f)
+                        lineTo(cx + r * 0.85f, headY + r * 0.35f)
+                        close()
+                    }
+                    drawPath(tip, Color(0xFFEF4444))
+                    drawCircle(Color(0xFF7F1D1D), radius = r * 0.38f, center = Offset(cx, headY))
                 }
                 Text(
-                    text = placeNote.trim().ifEmpty { "Tagged GPS Location" },
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
+                    text = "GPS",
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = titleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = palette.title
                 )
-                if (showCoords) {
-                    val altAcc = buildList {
-                        if (altitudeMeters != null && altitudeMeters.isFinite()) add(String.format(Locale.US, "Alt %.0fm", altitudeMeters))
-                        if (accuracyMeters != null && accuracyMeters.isFinite()) add("±${accuracyMeters.toInt()}m")
-                    }.joinToString(" · ")
-                    val coordText = String.format(Locale.US, "%.5f°, %.5f°", latitude, longitude) +
-                        if (altAcc.isNotEmpty()) " · $altAcc" else ""
-                    Text(
-                        text = coordText,
-                        style = ZeltonMonoStyle.copy(fontSize = 9.sp, lineHeight = 11.sp),
-                        color = bodyColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            }
+        }
+
+        // Main bottom card directly flush beneath the tab
+        Surface(
+            shape = RoundedCornerShape(topStart = 9.dp, topEnd = 0.dp, bottomStart = 9.dp, bottomEnd = 9.dp),
+            color = palette.bg,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (showMiniMap) {
+                    Box(
+                        modifier = Modifier
+                            .width(82.dp)
+                            .height(66.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(palette.miniMapBg)
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            for (i in 1..4) {
+                                val x = size.width * i / 5f
+                                drawLine(palette.miniMapGrid, Offset(x, 0f), Offset(x, size.height), 1f)
+                            }
+                            for (i in 1..3) {
+                                val y = size.height * i / 4f
+                                drawLine(palette.miniMapGrid, Offset(0f, y), Offset(size.width, y), 1f)
+                            }
+                            drawCircle(palette.bluePin.copy(alpha = 0.4f), radius = size.height * 0.24f, style = Stroke(1.5f))
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val r = size.height * 0.15f
+                            val headY = cy - r * 0.45f
+                            val pin = Path().apply {
+                                moveTo(cx - r * 0.88f, headY + r * 0.34f)
+                                lineTo(cx, cy + r * 1.15f)
+                                lineTo(cx + r * 0.88f, headY + r * 0.34f)
+                                close()
+                            }
+                            drawPath(pin, Color(0xFFEF4444))
+                            drawCircle(Color(0xFFEF4444), radius = r, center = Offset(cx, headY))
+                            drawCircle(Color(0xFF7F1D1D), radius = r * 0.38f, center = Offset(cx, headY))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, palette.miniMapBorder),
+                            modifier = Modifier.fillMaxSize()
+                        ) {}
+                    }
                 }
-                if (showTimestamp) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // Row 1: Headline (no icon)
                     Text(
-                        text = GpsStampRenderer.formatDisplayTimestamp(dateTimeOriginal.ifBlank { null }),
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        color = mutedColor,
+                        text = headline,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // Row 2: Blue pin + Full Address (up to 2 lines)
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PreviewPinDot(color = palette.bluePin, modifier = Modifier.padding(top = 1.dp).size(10.dp))
+                        Text(
+                            text = fullAddress,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            color = palette.body,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Row 3: Blue pin + Lat/Long
+                    if (showCoords) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PreviewPinDot(color = palette.bluePin, modifier = Modifier.size(10.dp))
+                            Text(
+                                text = String.format(Locale.US, "Lat %.4f°  |  Long %.4f°%s", latitude, longitude, altPart),
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                color = palette.body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    // Row 4: Green calendar + Timestamp
+                    if (showTimestamp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PreviewCalendarDot(color = palette.greenCal, modifier = Modifier.size(10.dp))
+                            Text(
+                                text = GpsStampRenderer.formatDisplayTimestamp(dateTimeOriginal.ifBlank { null }),
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                color = palette.body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun PreviewPinDot(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val r = size.minDimension * 0.34f
+        val headY = size.height * 0.38f
+        val pin = Path().apply {
+            moveTo(cx - r * 0.88f, headY + r * 0.34f)
+            lineTo(cx, size.height * 0.94f)
+            lineTo(cx + r * 0.88f, headY + r * 0.34f)
+            close()
+        }
+        drawPath(pin, color)
+        drawCircle(color, radius = r, center = Offset(cx, headY))
+        drawCircle(Color(0xFF0F172A).copy(alpha = 0.45f), radius = r * 0.36f, center = Offset(cx, headY))
+    }
+}
+
+@Composable
+private fun PreviewCalendarDot(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = (w * 0.12f).coerceAtLeast(1f)
+        val topY = h * 0.15f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(stroke * 0.5f, topY),
+            size = androidx.compose.ui.geometry.Size(w - stroke, h - topY - stroke * 0.5f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f, w * 0.15f),
+            style = Stroke(stroke)
+        )
+        drawLine(color, Offset(stroke * 0.5f, h * 0.42f), Offset(w - stroke * 0.5f, h * 0.42f), stroke)
+        drawLine(color, Offset(w * 0.3f, 0f), Offset(w * 0.3f, topY + stroke), stroke)
+        drawLine(color, Offset(w * 0.7f, 0f), Offset(w * 0.7f, topY + stroke), stroke)
+    }
+}
+
 private data class BannerPreviewColors(
     val bg: Color,
     val border: Color,
-    val badgeBg: Color,
-    val badgeText: Color,
     val title: Color,
     val body: Color,
-    val muted: Color
+    val miniMapBg: Color,
+    val miniMapGrid: Color,
+    val miniMapBorder: Color,
+    val bluePin: Color,
+    val greenCal: Color
 )
 
 private data class FlyToRequest(

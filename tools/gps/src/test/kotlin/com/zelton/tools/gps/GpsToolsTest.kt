@@ -165,7 +165,15 @@ class GpsToolsTest {
             assertEquals(600, outBmp!!.width)
             assertEquals(400, outBmp.height)
 
-            val startY = (outBmp.height * 82) / 100
+            val (headline, addr) = GpsStampRenderer.splitHeadlineAndAddress(
+                "Hadimba Temple Rd, Old Manali, Manali, Himachal Pradesh 175131, India",
+                32.2396,
+                77.1887
+            )
+            assertEquals("Manali, Himachal Pradesh, India", headline)
+            assertTrue(addr.contains("Hadimba Temple Rd"))
+
+            val startY = (outBmp.height * 75) / 100
             var changedPixels = 0
             var totalBottomPixels = 0
             for (y in startY until outBmp.height) {
@@ -180,7 +188,7 @@ class GpsToolsTest {
             }
             outBmp.recycle()
             assertTrue(
-                "Expected bottom 18% banner pixels to differ significantly (changed=$changedPixels/$totalBottomPixels)",
+                "Expected bottom 25% banner pixels to differ significantly (changed=$changedPixels/$totalBottomPixels)",
                 changedPixels > totalBottomPixels / 3
             )
         } finally {

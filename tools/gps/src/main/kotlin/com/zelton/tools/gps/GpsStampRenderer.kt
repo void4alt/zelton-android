@@ -21,6 +21,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
@@ -49,8 +51,10 @@ object GpsStampRenderer {
             .build()
     }
 
+    private val tileExecutor by lazy { Executors.newFixedThreadPool(4) }
+
     private val exifInputFormat = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)
-    private val displayDateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a z", Locale.US)
+    private val displayDateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.US)
 
     fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
         val matrix = Matrix()
@@ -99,6 +103,27 @@ object GpsStampRenderer {
         return displayDateFormat.format(ZonedDateTime.now())
     }
 
+    fun splitHeadlineAndAddress(placeNote: String?, latitude: Double, longitude: Double): Pair<String, String> {
+        val raw = placeNote?.trim().orEmpty()
+        if (raw.isEmpty()) {
+            return "Tagged GPS Location" to String.format(Locale.US, "%.4f°, %.4f°", latitude, longitude)
+        }
+        val parts = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size <= 3) {
+            return parts.joinToString(", ") to raw
+        }
+        val headlineParts = parts
+            .filterNot { it.matches(Regex("^\\d{4,10}$")) }
+            .map { token -> token.replace(Regex("\\s+\\d{4,10}$"), "").trim() }
+            .filter { it.isNotEmpty() }
+        val headline = if (headlineParts.size >= 3) {
+            headlineParts.takeLast(3).joinToString(", ")
+        } else {
+            parts.takeLast(3).joinToString(", ")
+        }
+        return headline to raw
+    }
+
     fun drawLocationBanner(
         bitmap: Bitmap,
         latitude: Double,
@@ -113,160 +138,332 @@ object GpsStampRenderer {
         val h = bitmap.height.toFloat()
         val minDim = min(w, h)
 
-        val margin = (minDim * 0.028f).coerceAtLeast(3f)
+        val margin = (w * 0.02f).coerceAtLeast(3f)
         val cardWidth = (w - 2f * margin).coerceAtLeast(16f)
-        val cardHeight = (minDim * 0.22f).coerceIn(h * 0.13f, h * 0.24f).coerceAtLeast(12f)
-        val left = margin
-        val bottom = h - margin
-        val top = (bottom - cardHeight).coerceAtLeast(margin)
-        val actualHeight = bottom - top
-        val pad = (actualHeight * 0.085f).coerceAtLeast(1.5f)
-        val radius = (actualHeight * 0.095f).coerceAtLeast(2f)
+        val cardHeight = (minDim * 0.21f).coerceIn(h * 0.135f, h * 0.23f).coerceAtLeast(12f)
+        val tabHeight = (cardHeight * 0.255f).coerceAtLeast(5f)
+
+        val cardLeft = margin
+        val cardRight = cardLeft + cardWidth
+        val cardBottom = h - margin
+        val cardTop = (cardBottom - cardHeight).coerceAtLeast(margin + tabHeight)
+        val actualHeight = cardBottom - cardTop
+        val pad = (actualHeight * 0.078f).coerceAtLeast(1.5f)
+        val cardRadius = (actualHeight * 0.085f).coerceAtLeast(2f)
+        val tabRadius = (tabHeight * 0.30f).coerceAtLeast(2f)
 
         val palette = themePalette(style.theme)
-        val cardRect = RectF(left, top, left + cardWidth, bottom)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Compute top-right tab width snugly around [folded map icon] + "GPS"
+        val tabFontSize = (tabHeight * 0.56f).coerceAtLeast(5f)
+        val tabPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.titleText
+            textSize = tabFontSize
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.03f
+        }
+        val tabIconSize = tabHeight * 0.72f
+        val tabPadH = tabHeight * 0.42f
+        val tabGap = tabHeight * 0.26f
+        val gpsTextWidth = tabPaint.measureText("GPS")
+        val rawTabWidth = tabPadH * 2f + tabIconSize + tabGap + gpsTextWidth
+        val tabWidth = rawTabWidth.coerceAtMost(cardWidth * 0.45f)
+        val tabLeft = (cardRight - tabWidth).coerceAtLeast(cardLeft + cardRadius + tabRadius)
+        val tabTop = cardTop - tabHeight
+        val fillet = (tabRadius * 0.65f).coerceAtMost((tabLeft - cardLeft - cardRadius).coerceAtLeast(0f))
+
+        // Unified shape path: bottom main card + seamless top-right protruding tab
+        val unifiedPath = Path().apply {
+            moveTo(cardLeft + cardRadius, cardTop)
+            lineTo(tabLeft - fillet, cardTop)
+            if (fillet > 0.5f) {
+                quadTo(tabLeft, cardTop, tabLeft, cardTop - fillet)
+            }
+            lineTo(tabLeft, tabTop + tabRadius)
+            quadTo(tabLeft, tabTop, tabLeft + tabRadius, tabTop)
+            lineTo(cardRight - tabRadius, tabTop)
+            quadTo(cardRight, tabTop, cardRight, tabTop + tabRadius)
+            lineTo(cardRight, cardBottom - cardRadius)
+            quadTo(cardRight, cardBottom, cardRight - cardRadius, cardBottom)
+            lineTo(cardLeft + cardRadius, cardBottom)
+            quadTo(cardLeft, cardBottom, cardLeft, cardBottom - cardRadius)
+            lineTo(cardLeft, cardTop + cardRadius)
+            quadTo(cardLeft, cardTop, cardLeft + cardRadius, cardTop)
+            close()
+        }
+
+        canvas.drawPath(unifiedPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.cardBg
             this.style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(cardRect, radius, radius, bgPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        })
+        canvas.drawPath(unifiedPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.cardBorder
             this.style = Paint.Style.STROKE
-            strokeWidth = (actualHeight * 0.012f).coerceAtLeast(1f)
-        }
-        canvas.drawRoundRect(cardRect, radius, radius, borderPaint)
+            strokeWidth = (actualHeight * 0.011f).coerceAtLeast(1f)
+        })
 
-        // Left square mini-map thumbnail
-        var textStartX = left + pad
+        // Draw top-right tab contents: [Folded 3-panel map + red pin] + "GPS"
+        if (tabHeight >= 10f && tabWidth >= 24f) {
+            val iconLeft = tabLeft + tabPadH
+            val iconTop = tabTop + (tabHeight - tabIconSize) / 2f
+            drawFoldedMapWithPinIcon(canvas, RectF(iconLeft, iconTop, iconLeft + tabIconSize, iconTop + tabIconSize))
+            val textX = iconLeft + tabIconSize + tabGap
+            val textCenterY = tabTop + tabHeight / 2f - (tabPaint.descent() + tabPaint.ascent()) / 2f
+            canvas.drawText("GPS", textX, textCenterY, tabPaint)
+        }
+
+        // Left landscape mini-map card (~1.25 aspect ratio)
+        var rightPanelX = cardLeft + pad
         if (style.showMiniMap) {
-            val mapSize = (actualHeight - 2f * pad).coerceAtMost(cardWidth * 0.34f).coerceAtLeast(6f)
-            val mapRect = RectF(left + pad, top + (actualHeight - mapSize) / 2f, left + pad + mapSize, top + (actualHeight + mapSize) / 2f)
+            val mapH = (actualHeight - 2f * pad).coerceAtLeast(6f)
+            val mapW = (mapH * 1.25f).coerceAtMost(cardWidth * 0.36f).coerceAtLeast(8f)
+            val mapRect = RectF(cardLeft + pad, cardTop + pad, cardLeft + pad + mapW, cardTop + pad + mapH)
             drawMiniMapThumbnail(
                 canvas = canvas,
                 rect = mapRect,
-                radius = radius * 0.72f,
+                radius = cardRadius * 0.72f,
                 latitude = latitude,
                 longitude = longitude,
                 style = style,
                 palette = palette
             )
-            textStartX = mapRect.right + pad * 1.1f
+            rightPanelX = mapRect.right + pad * 1.2f
         }
 
-        val textWidth = ((left + cardWidth - pad) - textStartX).toInt().coerceAtLeast(8)
-        if (actualHeight < 28f || textWidth < 20) {
-            // Ultra-tiny bitmap fallback: draw crisp accent bar so banner pixels clearly render without clipped text
-            val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.badgeText }
+        val rightPanelWidth = ((cardRight - pad) - rightPanelX).toInt().coerceAtLeast(8)
+        if (actualHeight < 28f || rightPanelWidth < 24) {
             canvas.drawRoundRect(
-                RectF(textStartX, top + pad, (left + cardWidth - pad).coerceAtLeast(textStartX + 4f), bottom - pad),
+                RectF(rightPanelX, cardTop + pad, (cardRight - pad).coerceAtLeast(rightPanelX + 4f), cardBottom - pad),
                 2f,
                 2f,
-                barPaint
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.bluePin }
             )
             return
         }
 
-        // Right info panel
-        var cursorY = top + pad * 0.85f
-        val badgeTextSize = (actualHeight * 0.095f).coerceAtLeast(7f)
-        val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.badgeText
-            textSize = badgeTextSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.05f
-        }
-        val badgeLabel = "ZELTON GPS"
-        val badgeTextW = badgeTextPaint.measureText(badgeLabel)
-        val badgePadH = badgeTextSize * 0.55f
-        val badgePadV = badgeTextSize * 0.28f
-        val badgeH = badgeTextSize + badgePadV * 2f
-        val badgeRect = RectF(textStartX, cursorY, (textStartX + badgeTextW + badgePadH * 2f).coerceAtMost(left + cardWidth - pad), cursorY + badgeH)
-        canvas.drawRoundRect(
-            badgeRect,
-            badgeH * 0.35f,
-            badgeH * 0.35f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.badgeBg }
-        )
-        val badgeBaseline = badgeRect.top + badgePadV - badgeTextPaint.ascent() * 0.88f
-        canvas.drawText(badgeLabel, badgeRect.left + badgePadH, badgeBaseline.coerceAtMost(badgeRect.bottom - 1f), badgeTextPaint)
-        cursorY = badgeRect.bottom + actualHeight * 0.035f
+        // Right Panel: 4 exact rows matching reference template
+        val (headline, fullAddress) = splitHeadlineAndAddress(placeNote, latitude, longitude)
+        var cursorY = cardTop + pad * 0.9f
+        val maxY = cardBottom - pad * 0.65f
 
-        // Place / Address (up to 2 lines)
-        val placeText = placeNote?.trim()?.takeIf { it.isNotEmpty() } ?: "Tagged GPS Location"
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Row 1: Bold Headline ("City, State, Country") — no icon
+        val headlineSize = (actualHeight * 0.165f).coerceAtLeast(8f)
+        val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.titleText
-            textSize = (actualHeight * 0.145f).coerceAtLeast(8f)
+            textSize = headlineSize
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val titleLayout = StaticLayout.Builder.obtain(placeText, 0, placeText.length, titlePaint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.02f)
-            .setMaxLines(2)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .build()
-        canvas.save()
-        canvas.translate(textStartX, cursorY)
-        titleLayout.draw(canvas)
-        canvas.restore()
-        cursorY += titleLayout.height + actualHeight * 0.025f
+        val clippedHeadline = TextUtils.ellipsize(headline, headlinePaint, rightPanelWidth.toFloat(), TextUtils.TruncateAt.END).toString()
+        canvas.drawText(clippedHeadline, rightPanelX, cursorY - headlinePaint.ascent(), headlinePaint)
+        cursorY += (headlinePaint.descent() - headlinePaint.ascent()) + actualHeight * 0.045f
 
-        val bodySize = (actualHeight * 0.105f).coerceAtLeast(7f)
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val infoSize = (actualHeight * 0.118f).coerceAtLeast(7f)
+        val infoPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.bodyText
-            textSize = bodySize
-            typeface = Typeface.MONOSPACE
-        }
-
-        val subSize = (actualHeight * 0.095f).coerceAtLeast(6.5f)
-        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.mutedText
-            textSize = subSize
+            textSize = infoSize
             typeface = Typeface.DEFAULT
         }
+        val iconSize = infoSize * 1.05f
+        val iconGap = infoSize * 0.45f
+        val rowTextX = rightPanelX + iconSize + iconGap
+        val rowTextW = (rightPanelWidth - (iconSize + iconGap).toInt()).coerceAtLeast(8)
 
-        if (style.showCoords && cursorY + bodySize < bottom - pad) {
-            val coordLine = String.format(Locale.US, "Lat %.6f°  Long %.6f°", latitude, longitude)
-            val clippedCoord = TextUtils.ellipsize(coordLine, bodyPaint, textWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-            canvas.drawText(clippedCoord, textStartX, cursorY - bodyPaint.ascent(), bodyPaint)
-            cursorY += (bodyPaint.descent() - bodyPaint.ascent()) + actualHeight * 0.018f
-
-            if (cursorY + subSize < bottom - pad) {
-                val dmsLine = "${GpsGeodesy.toDms(latitude, true)}  ${GpsGeodesy.toDms(longitude, false)}"
-                val altAccParts = buildList {
-                    if (altitudeMeters != null && altitudeMeters.isFinite()) {
-                        add(String.format(Locale.US, "Alt %.0f m", altitudeMeters))
-                    }
-                    if (style.accuracyMeters != null && style.accuracyMeters.isFinite()) {
-                        add("±${style.accuracyMeters.toInt()} m")
-                    }
-                }
-                val detailLine = if (altAccParts.isNotEmpty()) "$dmsLine · ${altAccParts.joinToString(" · ")}" else dmsLine
-                val clippedDetail = TextUtils.ellipsize(detailLine, subPaint, textWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-                canvas.drawText(clippedDetail, textStartX, cursorY - subPaint.ascent(), subPaint)
-                cursorY += (subPaint.descent() - subPaint.ascent()) + actualHeight * 0.018f
-            }
-        } else if ((altitudeMeters != null || style.accuracyMeters != null) && cursorY + subSize < bottom - pad) {
-            val altAccParts = buildList {
-                if (altitudeMeters != null && altitudeMeters.isFinite()) {
-                    add(String.format(Locale.US, "Alt %.0f m", altitudeMeters))
-                }
-                if (style.accuracyMeters != null && style.accuracyMeters.isFinite()) {
-                    add("±${style.accuracyMeters.toInt()} m")
-                }
-            }
-            if (altAccParts.isNotEmpty()) {
-                canvas.drawText(altAccParts.joinToString(" · "), textStartX, cursorY - subPaint.ascent(), subPaint)
-                cursorY += (subPaint.descent() - subPaint.ascent()) + actualHeight * 0.018f
-            }
+        // Row 2: Blue pin + Full Address (up to 2 lines)
+        if (cursorY + infoSize <= maxY) {
+            drawTeardropPinIcon(
+                canvas = canvas,
+                cx = rightPanelX + iconSize * 0.5f,
+                cy = cursorY + infoSize * 0.62f,
+                radius = iconSize * 0.34f,
+                fillColor = palette.bluePin,
+                outlineColor = palette.bluePinDark,
+                innerDotColor = palette.bluePinDark
+            )
+            val addrLayout = StaticLayout.Builder.obtain(fullAddress, 0, fullAddress.length, infoPaint, rowTextW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, 1.04f)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+            canvas.save()
+            canvas.translate(rowTextX, cursorY)
+            addrLayout.draw(canvas)
+            canvas.restore()
+            cursorY += addrLayout.height + actualHeight * 0.04f
         }
 
-        if (style.showTimestamp && cursorY + subSize * 0.9f <= bottom - pad * 0.5f) {
+        // Row 3: Blue pin + "Lat %.4f°  |  Long %.4f°" (+ optional Alt)
+        if (style.showCoords && cursorY + infoSize <= maxY) {
+            drawTeardropPinIcon(
+                canvas = canvas,
+                cx = rightPanelX + iconSize * 0.5f,
+                cy = cursorY + infoSize * 0.62f,
+                radius = iconSize * 0.34f,
+                fillColor = palette.bluePin,
+                outlineColor = palette.bluePinDark,
+                innerDotColor = palette.bluePinDark
+            )
+            val altPart = if (altitudeMeters != null && altitudeMeters.isFinite()) {
+                String.format(Locale.US, "  ·  Alt %.0f m", altitudeMeters)
+            } else ""
+            val coordLine = String.format(Locale.US, "Lat %.4f°  |  Long %.4f°%s", latitude, longitude, altPart)
+            val clippedCoord = TextUtils.ellipsize(coordLine, infoPaint, rowTextW.toFloat(), TextUtils.TruncateAt.END).toString()
+            canvas.drawText(clippedCoord, rowTextX, cursorY - infoPaint.ascent(), infoPaint)
+            cursorY += (infoPaint.descent() - infoPaint.ascent()) + actualHeight * 0.04f
+        }
+
+        // Row 4: Green calendar icon + "dd MMM yyyy, hh:mm a"
+        if (style.showTimestamp && cursorY + infoSize * 0.9f <= maxY) {
+            drawCalendarIcon(
+                canvas = canvas,
+                left = rightPanelX,
+                top = cursorY + infoSize * 0.14f,
+                size = iconSize,
+                color = palette.greenCal
+            )
             val tsLine = formatDisplayTimestamp(dateTimeOriginal)
-            val clippedTs = TextUtils.ellipsize(tsLine, subPaint, textWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-            canvas.drawText(clippedTs, textStartX, cursorY - subPaint.ascent(), subPaint)
+            val clippedTs = TextUtils.ellipsize(tsLine, infoPaint, rowTextW.toFloat(), TextUtils.TruncateAt.END).toString()
+            canvas.drawText(clippedTs, rowTextX, cursorY - infoPaint.ascent(), infoPaint)
+        }
+    }
+
+    private fun drawFoldedMapWithPinIcon(canvas: Canvas, rect: RectF) {
+        val w = rect.width()
+        val h = rect.height()
+        val mapTop = rect.top + h * 0.24f
+        val mapBot = rect.bottom - h * 0.04f
+        val fold = h * 0.10f
+        val x0 = rect.left
+        val x1 = rect.left + w * 0.34f
+        val x2 = rect.left + w * 0.67f
+        val x3 = rect.right
+
+        // Left green panel
+        val p1 = Path().apply {
+            moveTo(x0, mapTop + fold)
+            lineTo(x1, mapTop)
+            lineTo(x1, mapBot - fold)
+            lineTo(x0, mapBot)
+            close()
+        }
+        canvas.drawPath(p1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#4ADE80") })
+
+        // Center blue/teal panel
+        val p2 = Path().apply {
+            moveTo(x1, mapTop)
+            lineTo(x2, mapTop + fold)
+            lineTo(x2, mapBot)
+            lineTo(x1, mapBot - fold)
+            close()
+        }
+        canvas.drawPath(p2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#38BDF8") })
+
+        // Right green panel
+        val p3 = Path().apply {
+            moveTo(x2, mapTop + fold)
+            lineTo(x3, mapTop)
+            lineTo(x3, mapBot - fold)
+            lineTo(x2, mapBot)
+            close()
+        }
+        canvas.drawPath(p3, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22C55E") })
+
+        // Subtle yellow road diagonal
+        canvas.drawLine(
+            x0 + w * 0.1f,
+            mapBot - h * 0.14f,
+            x3 - w * 0.08f,
+            mapTop + h * 0.18f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#FACC15")
+                strokeWidth = (w * 0.09f).coerceAtLeast(1f)
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
+
+        // Centered red teardrop GPS pin
+        drawTeardropPinIcon(
+            canvas = canvas,
+            cx = rect.centerX(),
+            cy = rect.top + h * 0.36f,
+            radius = (w * 0.22f).coerceAtLeast(1.5f),
+            fillColor = Color.parseColor("#EF4444"),
+            outlineColor = Color.parseColor("#991B1B"),
+            innerDotColor = Color.parseColor("#7F1D1D")
+        )
+    }
+
+    private fun drawTeardropPinIcon(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        fillColor: Int,
+        outlineColor: Int,
+        innerDotColor: Int
+    ) {
+        val headY = cy - radius * 0.45f
+        val tipY = cy + radius * 1.15f
+        val pinPath = Path().apply {
+            addCircle(cx, headY, radius, Path.Direction.CW)
+            moveTo(cx - radius * 0.90f, headY + radius * 0.34f)
+            lineTo(cx, tipY)
+            lineTo(cx + radius * 0.90f, headY + radius * 0.34f)
+            close()
+        }
+        canvas.drawPath(pinPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            this.style = Paint.Style.FILL
+        })
+        canvas.drawPath(pinPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = outlineColor
+            this.style = Paint.Style.STROKE
+            strokeWidth = (radius * 0.14f).coerceAtLeast(0.8f)
+        })
+        canvas.drawCircle(
+            cx,
+            headY,
+            radius * 0.38f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = innerDotColor }
+        )
+    }
+
+    private fun drawCalendarIcon(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        size: Float,
+        color: Int
+    ) {
+        val stroke = (size * 0.11f).coerceAtLeast(1f)
+        val boxTop = top + size * 0.14f
+        val boxRect = RectF(left + stroke * 0.5f, boxTop, left + size - stroke * 0.5f, top + size - stroke * 0.5f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.style = Paint.Style.STROKE
+            strokeWidth = stroke
+        }
+        canvas.drawRoundRect(boxRect, size * 0.14f, size * 0.14f, paint)
+        // Top header line
+        val headerY = boxTop + boxRect.height() * 0.32f
+        canvas.drawLine(boxRect.left, headerY, boxRect.right, headerY, paint)
+        // Two top binding ticks
+        val tick1X = boxRect.left + boxRect.width() * 0.28f
+        val tick2X = boxRect.left + boxRect.width() * 0.72f
+        canvas.drawLine(tick1X, top, tick1X, boxTop + stroke, paint)
+        canvas.drawLine(tick2X, top, tick2X, boxTop + stroke, paint)
+        // Mini date dots
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.style = Paint.Style.FILL
+        }
+        val dotR = (size * 0.065f).coerceAtLeast(0.8f)
+        val y1 = headerY + boxRect.height() * 0.24f
+        val y2 = headerY + boxRect.height() * 0.48f
+        for (xFrac in listOf(0.28f, 0.50f, 0.72f)) {
+            val dx = boxRect.left + boxRect.width() * xFrac
+            canvas.drawCircle(dx, y1, dotR, dotPaint)
+            canvas.drawCircle(dx, y2, dotR, dotPaint)
         }
     }
 
@@ -297,39 +494,24 @@ object GpsStampRenderer {
             drawOfflineVectorRadarMap(canvas, rect, palette)
         }
 
-        // Centered teardrop GPS pin
+        // Centered bright red teardrop GPS pin
         val cx = rect.centerX()
         val cy = rect.centerY()
-        val pinR = (rect.width() * 0.135f).coerceAtLeast(3f)
+        val pinR = (rect.height() * 0.145f).coerceAtLeast(3f)
 
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(110, 0, 0, 0)
-            this.style = Paint.Style.FILL
-        }
-        canvas.drawOval(RectF(cx - pinR * 0.7f, cy + pinR * 0.7f, cx + pinR * 0.7f, cy + pinR * 1.15f), shadowPaint)
+        canvas.drawOval(
+            RectF(cx - pinR * 0.65f, cy + pinR * 0.9f, cx + pinR * 0.65f, cy + pinR * 1.32f),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(120, 0, 0, 0) }
+        )
 
-        val pinPath = Path().apply {
-            val headCenterY = cy - pinR * 0.65f
-            addCircle(cx, headCenterY, pinR, Path.Direction.CW)
-            moveTo(cx - pinR * 0.88f, headCenterY + pinR * 0.35f)
-            lineTo(cx, cy + pinR * 0.92f)
-            lineTo(cx + pinR * 0.88f, headCenterY + pinR * 0.35f)
-            close()
-        }
-        canvas.drawPath(pinPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.pinFill
-            this.style = Paint.Style.FILL
-        })
-        canvas.drawPath(pinPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            this.style = Paint.Style.STROKE
-            strokeWidth = (pinR * 0.18f).coerceAtLeast(1f)
-        })
-        canvas.drawCircle(
-            cx,
-            cy - pinR * 0.65f,
-            pinR * 0.36f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.pinInner }
+        drawTeardropPinIcon(
+            canvas = canvas,
+            cx = cx,
+            cy = cy,
+            radius = pinR,
+            fillColor = palette.miniMapPinFill,
+            outlineColor = palette.miniMapPinOutline,
+            innerDotColor = palette.miniMapPinInner
         )
 
         canvas.restoreToCount(saveCount)
@@ -339,9 +521,9 @@ object GpsStampRenderer {
             radius,
             radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.cardBorder
+                color = palette.miniMapBorder
                 this.style = Paint.Style.STROKE
-                strokeWidth = (rect.width() * 0.018f).coerceAtLeast(1f)
+                strokeWidth = (rect.height() * 0.018f).coerceAtLeast(1.2f)
             }
         )
     }
@@ -350,48 +532,42 @@ object GpsStampRenderer {
         canvas.drawRect(rect, Paint().apply { color = palette.radarBg })
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.radarGrid
-            strokeWidth = (rect.width() * 0.012f).coerceAtLeast(1f)
+            strokeWidth = (rect.height() * 0.012f).coerceAtLeast(1f)
             style = Paint.Style.STROKE
         }
-        val cols = 4
-        for (i in 1 until cols) {
-            val x = rect.left + rect.width() * i / cols
-            val y = rect.top + rect.height() * i / cols
+        for (i in 1 until 5) {
+            val x = rect.left + rect.width() * i / 5f
             canvas.drawLine(x, rect.top, x, rect.bottom, gridPaint)
+        }
+        for (i in 1 until 4) {
+            val y = rect.top + rect.height() * i / 4f
             canvas.drawLine(rect.left, y, rect.right, y, gridPaint)
         }
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.badgeText
-            alpha = 90
+            color = palette.bluePin
+            alpha = 110
             style = Paint.Style.STROKE
-            strokeWidth = (rect.width() * 0.014f).coerceAtLeast(1f)
+            strokeWidth = (rect.height() * 0.015f).coerceAtLeast(1f)
         }
-        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() * 0.24f, ringPaint)
-        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() * 0.40f, ringPaint)
+        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.height() * 0.24f, ringPaint)
+        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.height() * 0.42f, ringPaint)
     }
 
     private fun fetchCenteredMiniMapBitmap(latitude: Double, longitude: Double, mapLayer: String): Bitmap? {
         return runCatching {
-            val zoom = 15
+            val zoom = 16
             val n = 1 shl zoom
             val latRad = Math.toRadians(latitude.coerceIn(-85.0511, 85.0511))
             val xTileFloat = (longitude + 180.0) / 360.0 * n
             val yTileFloat = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
 
-            val baseX = floor(xTileFloat).toInt()
+            val startX = floor(xTileFloat - 1.0).toInt()
             val baseY = floor(yTileFloat).toInt()
-            val fx = xTileFloat - baseX
             val fy = yTileFloat - baseY
-
-            val startX = if (fx < 0.5) baseX - 1 else baseX
             val startY = if (fy < 0.5) baseY - 1 else baseY
 
-            val stitched = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(stitched)
-            var loadedCount = 0
-
-            for (dy in 0..1) {
-                for (dx in 0..1) {
+            val futures = (0..1).flatMap { dy ->
+                (0..2).map { dx ->
                     val tx = (((startX + dx) % n) + n) % n
                     val ty = (startY + dy).coerceIn(0, n - 1)
                     val url = if (mapLayer == "satellite") {
@@ -399,23 +575,35 @@ object GpsStampRenderer {
                     } else {
                         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$zoom/$ty/$tx"
                     }
-                    val tileBmp = downloadTileBitmap(url)
-                    if (tileBmp != null) {
-                        loadedCount++
-                        canvas.drawBitmap(tileBmp, (dx * 256).toFloat(), (dy * 256).toFloat(), null)
-                        tileBmp.recycle()
-                    }
+                    tileExecutor.submit(Callable { Triple(dx, dy, downloadTileBitmap(url)) })
                 }
             }
 
-            if (loadedCount < 4) {
+            val stitched = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(stitched)
+            var loadedCount = 0
+
+            for (fut in futures) {
+                val (dx, dy, tileBmp) = fut.get(5, TimeUnit.SECONDS)
+                if (tileBmp != null) {
+                    loadedCount++
+                    canvas.drawBitmap(tileBmp, (dx * 256).toFloat(), (dy * 256).toFloat(), null)
+                    tileBmp.recycle()
+                }
+            }
+
+            if (loadedCount < 6) {
                 stitched.recycle()
                 return null
             }
 
-            val px = ((xTileFloat - startX) * 256.0).toInt().coerceIn(128, 384)
-            val py = ((yTileFloat - startY) * 256.0).toInt().coerceIn(128, 384)
-            val cropped = Bitmap.createBitmap(stitched, px - 128, py - 128, 256, 256)
+            val cropW = 320
+            val cropH = 256
+            val px = ((xTileFloat - startX) * 256.0).toInt()
+            val py = ((yTileFloat - startY) * 256.0).toInt()
+            val left = (px - cropW / 2).coerceIn(0, 768 - cropW)
+            val top = (py - cropH / 2).coerceIn(0, 512 - cropH)
+            val cropped = Bitmap.createBitmap(stitched, left, top, cropW, cropH)
             stitched.recycle()
             cropped
         }.getOrNull()
@@ -449,16 +637,17 @@ object GpsStampRenderer {
                 val json = JSONObject(body)
                 val addr = json.optJSONObject("address")
                 if (addr != null) {
+                    val street = listOf("road", "pedestrian", "footway", "path")
+                        .firstNotNullOfOrNull { key -> addr.optString(key).takeIf { it.isNotBlank() } }
+                    val area = listOf("neighbourhood", "suburb", "quarter", "hamlet")
+                        .firstNotNullOfOrNull { key -> addr.optString(key).takeIf { it.isNotBlank() } }
                     val locality = listOf("city", "town", "village", "county")
                         .firstNotNullOfOrNull { key -> addr.optString(key).takeIf { it.isNotBlank() } }
-                    val parts = listOfNotNull(
-                        addr.optString("road").takeIf { it.isNotBlank() },
-                        listOf("neighbourhood", "suburb")
-                            .firstNotNullOfOrNull { key -> addr.optString(key).takeIf { it.isNotBlank() } },
-                        locality,
-                        addr.optString("state").takeIf { it.isNotBlank() },
-                        addr.optString("country").takeIf { it.isNotBlank() }
-                    ).distinct()
+                    val state = addr.optString("state").takeIf { it.isNotBlank() }
+                    val postcode = addr.optString("postcode").takeIf { it.isNotBlank() }
+                    val stateWithZip = listOfNotNull(state, postcode).joinToString(" ").takeIf { it.isNotBlank() }
+                    val country = addr.optString("country").takeIf { it.isNotBlank() }
+                    val parts = listOfNotNull(street, area, locality, stateWithZip, country).distinct()
                     if (parts.isNotEmpty()) return parts.joinToString(", ")
                 }
                 json.optString("display_name").takeIf { it.isNotBlank() }
@@ -469,56 +658,64 @@ object GpsStampRenderer {
     private data class StampPalette(
         val cardBg: Int,
         val cardBorder: Int,
-        val badgeBg: Int,
-        val badgeText: Int,
         val titleText: Int,
         val bodyText: Int,
-        val mutedText: Int,
         val radarBg: Int,
         val radarGrid: Int,
-        val pinFill: Int,
-        val pinInner: Int
+        val miniMapBorder: Int,
+        val miniMapPinFill: Int,
+        val miniMapPinOutline: Int,
+        val miniMapPinInner: Int,
+        val bluePin: Int,
+        val bluePinDark: Int,
+        val greenCal: Int
     )
 
     private fun themePalette(theme: String): StampPalette = when (theme.lowercase(Locale.ROOT)) {
         "light" -> StampPalette(
-            cardBg = Color.parseColor("#E6FFFFFF"),
+            cardBg = Color.parseColor("#EBFFFFFF"),
             cardBorder = Color.parseColor("#330F172A"),
-            badgeBg = Color.parseColor("#1A0284C7"),
-            badgeText = Color.parseColor("#FF0284C7"),
             titleText = Color.parseColor("#FF0F172A"),
             bodyText = Color.parseColor("#FF334155"),
-            mutedText = Color.parseColor("#FF64748B"),
             radarBg = Color.parseColor("#FFE2E8F0"),
             radarGrid = Color.parseColor("#FFCBD5E1"),
-            pinFill = Color.parseColor("#FFDC2626"),
-            pinInner = Color.WHITE
+            miniMapBorder = Color.parseColor("#880F172A"),
+            miniMapPinFill = Color.parseColor("#FFEF4444"),
+            miniMapPinOutline = Color.parseColor("#FF991B1B"),
+            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
+            bluePin = Color.parseColor("#FF2563EB"),
+            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            greenCal = Color.parseColor("#FF16A34A")
         )
         "honey" -> StampPalette(
-            cardBg = Color.parseColor("#E024170F"),
+            cardBg = Color.parseColor("#E324170F"),
             cardBorder = Color.parseColor("#66FFC83D"),
-            badgeBg = Color.parseColor("#2EFFC83D"),
-            badgeText = Color.parseColor("#FFFFC83D"),
             titleText = Color.parseColor("#FFFFF7E6"),
             bodyText = Color.parseColor("#FFFDE68A"),
-            mutedText = Color.parseColor("#FFD6B88D"),
             radarBg = Color.parseColor("#FF1A110B"),
             radarGrid = Color.parseColor("#FF3D291C"),
-            pinFill = Color.parseColor("#FFFFC83D"),
-            pinInner = Color.parseColor("#FF24170F")
+            miniMapBorder = Color.parseColor("#AAFFC83D"),
+            miniMapPinFill = Color.parseColor("#FFEF4444"),
+            miniMapPinOutline = Color.parseColor("#FF991B1B"),
+            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
+            bluePin = Color.parseColor("#FF3B82F6"),
+            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            greenCal = Color.parseColor("#FF22C55E")
         )
         else -> StampPalette(
-            cardBg = Color.parseColor("#D9141822"),
+            cardBg = Color.parseColor("#E0060709"),
             cardBorder = Color.parseColor("#44FFFFFF"),
-            badgeBg = Color.parseColor("#2638BDF8"),
-            badgeText = Color.parseColor("#FF38BDF8"),
             titleText = Color.WHITE,
-            bodyText = Color.parseColor("#FFE2E8F0"),
-            mutedText = Color.parseColor("#FF94A3B8"),
+            bodyText = Color.parseColor("#FFE5E7EB"),
             radarBg = Color.parseColor("#FF0E1726"),
             radarGrid = Color.parseColor("#FF1E293B"),
-            pinFill = Color.parseColor("#FFEF4444"),
-            pinInner = Color.WHITE
+            miniMapBorder = Color.parseColor("#CCFFFFFF"),
+            miniMapPinFill = Color.parseColor("#FFEF4444"),
+            miniMapPinOutline = Color.parseColor("#FF991B1B"),
+            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
+            bluePin = Color.parseColor("#FF2563EB"),
+            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            greenCal = Color.parseColor("#FF22C55E")
         )
     }
 }
