@@ -277,29 +277,41 @@ private fun ImageViewerPane(file: GeneratedFile) {
                 leadingIcon = if (zoomed) Icons.Rounded.ZoomOut else Icons.Rounded.ZoomIn
             )
         }
+        val boxModifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .clip(ZeltonTheme.shapes.input)
+            .background(colors.surfaceCard)
+            .let { base ->
+                if (zoomed) {
+                    base
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                } else base
+            }
+
         Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(ZeltonTheme.shapes.input)
-                .background(colors.surfaceCard)
-                .verticalScroll(rememberScrollState())
-                .horizontalScroll(rememberScrollState()),
+            modifier = boxModifier,
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
                 model = File(file.filePath),
                 contentDescription = file.displayName,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (zoomed) 720.dp else 440.dp)
-                    .graphicsLayer {
-                        val s = if (zoomed) 1.75f else 1f
-                        scaleX = s
-                        scaleY = s
-                    }
-                    .clickable { zoomed = !zoomed }
+                modifier = if (zoomed) {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(720.dp)
+                        .graphicsLayer {
+                            scaleX = 1.75f
+                            scaleY = 1.75f
+                        }
+                        .clickable { zoomed = false }
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .clickable { zoomed = true }
+                }
             )
         }
     }

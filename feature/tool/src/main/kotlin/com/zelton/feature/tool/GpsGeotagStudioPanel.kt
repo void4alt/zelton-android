@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -20,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -72,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -83,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -185,6 +189,7 @@ internal fun GpsGeotagStudioPanel(
     var onlineSearchNotice by remember { mutableStateOf<String?>(null) }
 
     val effectiveLayer = if (offlineOnlyMode) "offline" else mapLayer
+    val stampMapLayer = if (offlineOnlyMode || effectiveLayer == "offline") "offline" else "satellite"
     val requestFlyTo = { lat: Double, lon: Double, zoom: Int ->
         flyRequest = FlyToRequest(seq = flyRequest.seq + 1, latitude = lat, longitude = lon, zoom = zoom)
     }
@@ -445,12 +450,14 @@ internal fun GpsGeotagStudioPanel(
                             altitudeMeters = altInput.trim().toDoubleOrNull(),
                             dateTimeOriginal = dateTimeInput,
                             stampTheme = stampTheme,
+                            offlineOnlyMode = offlineOnlyMode,
+                            stampMapLayer = stampMapLayer,
                             showMiniMap = showMiniMap,
                             showCoords = showCoords,
                             showTimestamp = showTimestamp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(6.dp)
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -869,7 +876,7 @@ internal fun GpsGeotagStudioPanel(
                                     convertNonJpeg = convertNonJpeg,
                                     burnLocationStamp = burnLocationStamp,
                                     stampTheme = stampTheme,
-                                    mapLayer = effectiveLayer,
+                                    mapLayer = stampMapLayer,
                                     offlineOnlyMode = offlineOnlyMode,
                                     accuracyMeters = gpsAccuracyMeters,
                                     showMiniMap = showMiniMap,
@@ -951,6 +958,8 @@ private fun LiveGpsBannerPreviewOverlay(
     altitudeMeters: Double?,
     dateTimeOriginal: String,
     stampTheme: String,
+    offlineOnlyMode: Boolean,
+    stampMapLayer: String,
     showMiniMap: Boolean,
     showCoords: Boolean,
     showTimestamp: Boolean,
@@ -959,37 +968,52 @@ private fun LiveGpsBannerPreviewOverlay(
     val palette = when (stampTheme) {
         "light" -> BannerPreviewColors(
             bg = Color(0xEBFFFFFF),
-            border = Color(0x330F172A),
+            border = Color(0x240F172A),
             title = Color(0xFF0F172A),
             body = Color(0xFF334155),
             miniMapBg = Color(0xFFE2E8F0),
             miniMapGrid = Color(0xFFCBD5E1),
-            miniMapBorder = Color(0x880F172A),
+            miniMapBorder = Color(0x220F172A),
             bluePin = Color(0xFF2563EB),
             greenCal = Color(0xFF16A34A)
         )
         "honey" -> BannerPreviewColors(
             bg = Color(0xE324170F),
-            border = Color(0x66FFC83D),
+            border = Color(0x44FFC83D),
             title = Color(0xFFFFF7E6),
             body = Color(0xFFFDE68A),
             miniMapBg = Color(0xFF1A110B),
             miniMapGrid = Color(0xFF3D291C),
-            miniMapBorder = Color(0xAAFFC83D),
+            miniMapBorder = Color(0x22FFC83D),
             bluePin = Color(0xFF3B82F6),
             greenCal = Color(0xFF22C55E)
         )
         else -> BannerPreviewColors(
-            bg = Color(0xE0060709),
-            border = Color(0x44FFFFFF),
+            bg = Color(0xEE050507),
+            border = Color(0x24FFFFFF),
             title = Color.White,
             body = Color(0xFFE5E7EB),
             miniMapBg = Color(0xFF0E1726),
             miniMapGrid = Color(0xFF1E293B),
-            miniMapBorder = Color(0xCCFFFFFF),
-            bluePin = Color(0xFF2563EB),
+            miniMapBorder = Color(0x18FFFFFF),
+            bluePin = Color(0xFF3B82F6),
             greenCal = Color(0xFF22C55E)
         )
+    }
+
+    val miniMapBitmap by produceState<Bitmap?>(
+        initialValue = null,
+        latitude,
+        longitude,
+        offlineOnlyMode,
+        stampMapLayer,
+        showMiniMap
+    ) {
+        value = if (showMiniMap && !offlineOnlyMode && stampMapLayer != "offline") {
+            withContext(Dispatchers.IO) {
+                GpsStampRenderer.fetchCenteredMiniMapBitmap(latitude, longitude, stampMapLayer)
+            }
+        } else null
     }
 
     val (headline, fullAddress) = remember(placeNote, latitude, longitude) {
@@ -1007,14 +1031,14 @@ private fun LiveGpsBannerPreviewOverlay(
         Surface(
             shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
             color = palette.bg,
-            border = BorderStroke(1.dp, palette.border)
+            border = BorderStroke(0.8.dp, palette.border)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Canvas(modifier = Modifier.size(14.dp)) {
+                Canvas(modifier = Modifier.size(13.dp)) {
                     val w = size.width
                     val h = size.height
                     val topY = h * 0.25f
@@ -1046,7 +1070,7 @@ private fun LiveGpsBannerPreviewOverlay(
                         close()
                     }
                     drawPath(tip, Color(0xFFEF4444))
-                    drawCircle(Color(0xFF7F1D1D), radius = r * 0.38f, center = Offset(cx, headY))
+                    drawCircle(Color(0xFF111827), radius = r * 0.38f, center = Offset(cx, headY))
                 }
                 Text(
                     text = "GPS",
@@ -1061,36 +1085,54 @@ private fun LiveGpsBannerPreviewOverlay(
         Surface(
             shape = RoundedCornerShape(topStart = 9.dp, topEnd = 0.dp, bottomStart = 9.dp, bottomEnd = 9.dp),
             color = palette.bg,
-            border = BorderStroke(1.dp, palette.border),
+            border = BorderStroke(0.8.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(7.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (showMiniMap) {
                     Box(
                         modifier = Modifier
-                            .width(82.dp)
-                            .height(66.dp)
+                            .width(92.dp)
+                            .height(70.dp)
                             .clip(RoundedCornerShape(7.dp))
                             .background(palette.miniMapBg)
                     ) {
+                        val bmp = miniMapBitmap
+                        if (bmp != null) {
+                            val imgBmp = remember(bmp) { bmp.asImageBitmap() }
+                            Image(
+                                bitmap = imgBmp,
+                                contentDescription = "Live mini-map",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                for (i in 1..4) {
+                                    val x = size.width * i / 5f
+                                    drawLine(palette.miniMapGrid, Offset(x, 0f), Offset(x, size.height), 1f)
+                                }
+                                for (i in 1..3) {
+                                    val y = size.height * i / 4f
+                                    drawLine(palette.miniMapGrid, Offset(0f, y), Offset(size.width, y), 1f)
+                                }
+                                drawCircle(palette.bluePin.copy(alpha = 0.4f), radius = size.height * 0.24f, style = Stroke(1.5f))
+                            }
+                        }
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            for (i in 1..4) {
-                                val x = size.width * i / 5f
-                                drawLine(palette.miniMapGrid, Offset(x, 0f), Offset(x, size.height), 1f)
-                            }
-                            for (i in 1..3) {
-                                val y = size.height * i / 4f
-                                drawLine(palette.miniMapGrid, Offset(0f, y), Offset(size.width, y), 1f)
-                            }
-                            drawCircle(palette.bluePin.copy(alpha = 0.4f), radius = size.height * 0.24f, style = Stroke(1.5f))
                             val cx = size.width / 2f
                             val cy = size.height / 2f
-                            val r = size.height * 0.15f
+                            val r = size.height * 0.185f
                             val headY = cy - r * 0.45f
+                            drawOval(
+                                color = Color.Black.copy(alpha = 0.45f),
+                                topLeft = Offset(cx - r * 0.65f, cy + r * 0.9f),
+                                size = androidx.compose.ui.geometry.Size(r * 1.3f, r * 0.42f)
+                            )
                             val pin = Path().apply {
                                 moveTo(cx - r * 0.88f, headY + r * 0.34f)
                                 lineTo(cx, cy + r * 1.15f)
@@ -1099,12 +1141,13 @@ private fun LiveGpsBannerPreviewOverlay(
                             }
                             drawPath(pin, Color(0xFFEF4444))
                             drawCircle(Color(0xFFEF4444), radius = r, center = Offset(cx, headY))
-                            drawCircle(Color(0xFF7F1D1D), radius = r * 0.38f, center = Offset(cx, headY))
+                            drawPath(pin, Color(0xFF991B1B), style = Stroke(1f))
+                            drawCircle(Color(0xFF111827), radius = r * 0.38f, center = Offset(cx, headY))
                         }
                         Surface(
                             shape = RoundedCornerShape(7.dp),
                             color = Color.Transparent,
-                            border = BorderStroke(1.dp, palette.miniMapBorder),
+                            border = BorderStroke(0.8.dp, palette.miniMapBorder),
                             modifier = Modifier.fillMaxSize()
                         ) {}
                     }
@@ -1125,7 +1168,7 @@ private fun LiveGpsBannerPreviewOverlay(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        PreviewPinDot(color = palette.bluePin, modifier = Modifier.padding(top = 1.dp).size(10.dp))
+                        PreviewPinDot(color = palette.bluePin, modifier = Modifier.padding(top = 1.dp).size(11.dp))
                         Text(
                             text = fullAddress,
                             fontSize = 9.sp,
@@ -1141,7 +1184,7 @@ private fun LiveGpsBannerPreviewOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            PreviewPinDot(color = palette.bluePin, modifier = Modifier.size(10.dp))
+                            PreviewPinDot(color = palette.bluePin, modifier = Modifier.size(11.dp))
                             Text(
                                 text = String.format(Locale.US, "Lat %.4f°  |  Long %.4f°%s", latitude, longitude, altPart),
                                 fontSize = 9.sp,
@@ -1158,7 +1201,7 @@ private fun LiveGpsBannerPreviewOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            PreviewCalendarDot(color = palette.greenCal, modifier = Modifier.size(10.dp))
+                            PreviewCalendarDot(color = palette.greenCal, modifier = Modifier.size(11.dp))
                             Text(
                                 text = GpsStampRenderer.formatDisplayTimestamp(dateTimeOriginal.ifBlank { null }),
                                 fontSize = 9.sp,
@@ -1179,7 +1222,7 @@ private fun LiveGpsBannerPreviewOverlay(
 private fun PreviewPinDot(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val cx = size.width / 2f
-        val r = size.minDimension * 0.34f
+        val r = size.minDimension * 0.36f
         val headY = size.height * 0.38f
         val pin = Path().apply {
             moveTo(cx - r * 0.88f, headY + r * 0.34f)
@@ -1189,7 +1232,7 @@ private fun PreviewPinDot(color: Color, modifier: Modifier = Modifier) {
         }
         drawPath(pin, color)
         drawCircle(color, radius = r, center = Offset(cx, headY))
-        drawCircle(Color(0xFF0F172A).copy(alpha = 0.45f), radius = r * 0.36f, center = Offset(cx, headY))
+        drawCircle(Color(0xFF0B1120), radius = r * 0.36f, center = Offset(cx, headY))
     }
 }
 

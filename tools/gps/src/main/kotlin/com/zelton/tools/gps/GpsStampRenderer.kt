@@ -138,21 +138,63 @@ object GpsStampRenderer {
         val h = bitmap.height.toFloat()
         val minDim = min(w, h)
 
-        val margin = (w * 0.02f).coerceAtLeast(3f)
+        val margin = (w * 0.012f).coerceAtLeast(2f)
         val cardWidth = (w - 2f * margin).coerceAtLeast(16f)
-        val cardHeight = (minDim * 0.21f).coerceIn(h * 0.135f, h * 0.23f).coerceAtLeast(12f)
-        val tabHeight = (cardHeight * 0.255f).coerceAtLeast(5f)
+        val refHeight = (minDim * 0.195f).coerceIn(h * 0.135f, h * 0.22f).coerceAtLeast(12f)
+        val pad = (refHeight * 0.052f).coerceAtLeast(1.5f)
+        val tabHeight = (refHeight * 0.25f).coerceAtLeast(5f)
+
+        val palette = themePalette(style.theme)
+        val (headline, fullAddress) = splitHeadlineAndAddress(placeNote, latitude, longitude)
+
+        val headlineSize = (refHeight * 0.195f).coerceAtLeast(8f)
+        val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.titleText
+            textSize = headlineSize
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val infoSize = (headlineSize / 1.38f).coerceAtLeast(6.5f)
+        val infoPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.bodyText
+            textSize = infoSize
+            typeface = Typeface.DEFAULT
+        }
+        val rowGap = (refHeight * 0.028f).coerceAtLeast(1f)
+        val iconSize = infoSize * 1.22f
+        val iconGap = infoSize * 0.48f
+
+        val estMapW = if (style.showMiniMap) ((refHeight - 2f * pad) * 1.32f).coerceAtMost(cardWidth * 0.36f) else 0f
+        val estRightW = ((cardWidth - 2f * pad) - if (style.showMiniMap) estMapW + pad * 1.15f else 0f).toInt().coerceAtLeast(8)
+        val estRowTextW = (estRightW - (iconSize + iconGap).toInt()).coerceAtLeast(8)
+        val estAddrLayout = if (refHeight >= 28f && estRightW >= 24) {
+            StaticLayout.Builder.obtain(fullAddress, 0, fullAddress.length, infoPaint, estRowTextW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, 1.04f)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+        } else null
+
+        val headlineH = headlinePaint.descent() - headlinePaint.ascent()
+        val lineH = infoPaint.descent() - infoPaint.ascent()
+        val addrH = estAddrLayout?.height?.toFloat() ?: lineH
+        val totalRowsHeight = headlineH + rowGap + addrH +
+            (if (style.showCoords) rowGap + lineH else 0f) +
+            (if (style.showTimestamp) rowGap + lineH else 0f)
+
+        val cardHeight = if (estAddrLayout != null) {
+            (totalRowsHeight + 2f * pad).coerceIn(h * 0.135f, h * 0.24f)
+        } else {
+            refHeight
+        }
 
         val cardLeft = margin
         val cardRight = cardLeft + cardWidth
         val cardBottom = h - margin
         val cardTop = (cardBottom - cardHeight).coerceAtLeast(margin + tabHeight)
         val actualHeight = cardBottom - cardTop
-        val pad = (actualHeight * 0.078f).coerceAtLeast(1.5f)
-        val cardRadius = (actualHeight * 0.085f).coerceAtLeast(2f)
+        val cardRadius = (actualHeight * 0.082f).coerceAtLeast(2f)
         val tabRadius = (tabHeight * 0.30f).coerceAtLeast(2f)
-
-        val palette = themePalette(style.theme)
 
         // Compute top-right tab width snugly around [folded map icon] + "GPS"
         val tabFontSize = (tabHeight * 0.56f).coerceAtLeast(5f)
@@ -199,7 +241,7 @@ object GpsStampRenderer {
         canvas.drawPath(unifiedPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.cardBorder
             this.style = Paint.Style.STROKE
-            strokeWidth = (actualHeight * 0.011f).coerceAtLeast(1f)
+            strokeWidth = (actualHeight * 0.006f).coerceAtLeast(0.8f)
         })
 
         // Draw top-right tab contents: [Folded 3-panel map + red pin] + "GPS"
@@ -212,11 +254,11 @@ object GpsStampRenderer {
             canvas.drawText("GPS", textX, textCenterY, tabPaint)
         }
 
-        // Left landscape mini-map card (~1.25 aspect ratio)
+        // Left landscape mini-map card (~1.32 aspect ratio)
         var rightPanelX = cardLeft + pad
         if (style.showMiniMap) {
             val mapH = (actualHeight - 2f * pad).coerceAtLeast(6f)
-            val mapW = (mapH * 1.25f).coerceAtMost(cardWidth * 0.36f).coerceAtLeast(8f)
+            val mapW = (mapH * 1.32f).coerceAtMost(cardWidth * 0.36f).coerceAtLeast(8f)
             val mapRect = RectF(cardLeft + pad, cardTop + pad, cardLeft + pad + mapW, cardTop + pad + mapH)
             drawMiniMapThumbnail(
                 canvas = canvas,
@@ -227,7 +269,7 @@ object GpsStampRenderer {
                 style = style,
                 palette = palette
             )
-            rightPanelX = mapRect.right + pad * 1.2f
+            rightPanelX = mapRect.right + pad * 1.25f
         }
 
         val rightPanelWidth = ((cardRight - pad) - rightPanelX).toInt().coerceAtLeast(8)
@@ -241,32 +283,27 @@ object GpsStampRenderer {
             return
         }
 
-        // Right Panel: 4 exact rows matching reference template
-        val (headline, fullAddress) = splitHeadlineAndAddress(placeNote, latitude, longitude)
-        var cursorY = cardTop + pad * 0.9f
-        val maxY = cardBottom - pad * 0.65f
-
-        // Row 1: Bold Headline ("City, State, Country") — no icon
-        val headlineSize = (actualHeight * 0.165f).coerceAtLeast(8f)
-        val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.titleText
-            textSize = headlineSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val clippedHeadline = TextUtils.ellipsize(headline, headlinePaint, rightPanelWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-        canvas.drawText(clippedHeadline, rightPanelX, cursorY - headlinePaint.ascent(), headlinePaint)
-        cursorY += (headlinePaint.descent() - headlinePaint.ascent()) + actualHeight * 0.045f
-
-        val infoSize = (actualHeight * 0.118f).coerceAtLeast(7f)
-        val infoPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.bodyText
-            textSize = infoSize
-            typeface = Typeface.DEFAULT
-        }
-        val iconSize = infoSize * 1.05f
-        val iconGap = infoSize * 0.45f
+        // Right Panel: 4 tightly packed rows aligned to mini-map top & bottom
         val rowTextX = rightPanelX + iconSize + iconGap
         val rowTextW = (rightPanelWidth - (iconSize + iconGap).toInt()).coerceAtLeast(8)
+        val addrLayout = StaticLayout.Builder.obtain(fullAddress, 0, fullAddress.length, infoPaint, rowTextW)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1.04f)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+
+        val actualRowsH = headlineH + rowGap + addrLayout.height +
+            (if (style.showCoords) rowGap + lineH else 0f) +
+            (if (style.showTimestamp) rowGap + lineH else 0f)
+        val extraV = ((actualHeight - 2f * pad) - actualRowsH).coerceAtLeast(0f)
+        var cursorY = cardTop + pad + extraV * 0.35f
+        val maxY = cardBottom - pad * 0.5f
+
+        // Row 1: Bold Headline ("City, State, Country") — no icon
+        val clippedHeadline = TextUtils.ellipsize(headline, headlinePaint, rightPanelWidth.toFloat(), TextUtils.TruncateAt.END).toString()
+        canvas.drawText(clippedHeadline, rightPanelX, cursorY - headlinePaint.ascent(), headlinePaint)
+        cursorY += headlineH + rowGap
 
         // Row 2: Blue pin + Full Address (up to 2 lines)
         if (cursorY + infoSize <= maxY) {
@@ -274,22 +311,16 @@ object GpsStampRenderer {
                 canvas = canvas,
                 cx = rightPanelX + iconSize * 0.5f,
                 cy = cursorY + infoSize * 0.62f,
-                radius = iconSize * 0.34f,
+                radius = iconSize * 0.36f,
                 fillColor = palette.bluePin,
                 outlineColor = palette.bluePinDark,
                 innerDotColor = palette.bluePinDark
             )
-            val addrLayout = StaticLayout.Builder.obtain(fullAddress, 0, fullAddress.length, infoPaint, rowTextW)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setLineSpacing(0f, 1.04f)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
             canvas.save()
             canvas.translate(rowTextX, cursorY)
             addrLayout.draw(canvas)
             canvas.restore()
-            cursorY += addrLayout.height + actualHeight * 0.04f
+            cursorY += addrLayout.height + rowGap
         }
 
         // Row 3: Blue pin + "Lat %.4f°  |  Long %.4f°" (+ optional Alt)
@@ -298,7 +329,7 @@ object GpsStampRenderer {
                 canvas = canvas,
                 cx = rightPanelX + iconSize * 0.5f,
                 cy = cursorY + infoSize * 0.62f,
-                radius = iconSize * 0.34f,
+                radius = iconSize * 0.36f,
                 fillColor = palette.bluePin,
                 outlineColor = palette.bluePinDark,
                 innerDotColor = palette.bluePinDark
@@ -309,11 +340,11 @@ object GpsStampRenderer {
             val coordLine = String.format(Locale.US, "Lat %.4f°  |  Long %.4f°%s", latitude, longitude, altPart)
             val clippedCoord = TextUtils.ellipsize(coordLine, infoPaint, rowTextW.toFloat(), TextUtils.TruncateAt.END).toString()
             canvas.drawText(clippedCoord, rowTextX, cursorY - infoPaint.ascent(), infoPaint)
-            cursorY += (infoPaint.descent() - infoPaint.ascent()) + actualHeight * 0.04f
+            cursorY += lineH + rowGap
         }
 
         // Row 4: Green calendar icon + "dd MMM yyyy, hh:mm a"
-        if (style.showTimestamp && cursorY + infoSize * 0.9f <= maxY) {
+        if (style.showTimestamp && cursorY + infoSize * 0.85f <= maxY) {
             drawCalendarIcon(
                 canvas = canvas,
                 left = rightPanelX,
@@ -494,10 +525,10 @@ object GpsStampRenderer {
             drawOfflineVectorRadarMap(canvas, rect, palette)
         }
 
-        // Centered bright red teardrop GPS pin
+        // Centered bold red teardrop GPS pin
         val cx = rect.centerX()
         val cy = rect.centerY()
-        val pinR = (rect.height() * 0.145f).coerceAtLeast(3f)
+        val pinR = (rect.height() * 0.185f).coerceAtLeast(3f)
 
         canvas.drawOval(
             RectF(cx - pinR * 0.65f, cy + pinR * 0.9f, cx + pinR * 0.65f, cy + pinR * 1.32f),
@@ -516,16 +547,18 @@ object GpsStampRenderer {
 
         canvas.restoreToCount(saveCount)
 
-        canvas.drawRoundRect(
-            rect,
-            radius,
-            radius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.miniMapBorder
-                this.style = Paint.Style.STROKE
-                strokeWidth = (rect.height() * 0.018f).coerceAtLeast(1.2f)
-            }
-        )
+        if (Color.alpha(palette.miniMapBorder) > 0) {
+            canvas.drawRoundRect(
+                rect,
+                radius,
+                radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = palette.miniMapBorder
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 0.8f
+                }
+            )
+        }
     }
 
     private fun drawOfflineVectorRadarMap(canvas: Canvas, rect: RectF, palette: StampPalette) {
@@ -553,7 +586,7 @@ object GpsStampRenderer {
         canvas.drawCircle(rect.centerX(), rect.centerY(), rect.height() * 0.42f, ringPaint)
     }
 
-    private fun fetchCenteredMiniMapBitmap(latitude: Double, longitude: Double, mapLayer: String): Bitmap? {
+    fun fetchCenteredMiniMapBitmap(latitude: Double, longitude: Double, mapLayer: String): Bitmap? {
         return runCatching {
             val zoom = 16
             val n = 1 shl zoom
@@ -674,47 +707,47 @@ object GpsStampRenderer {
     private fun themePalette(theme: String): StampPalette = when (theme.lowercase(Locale.ROOT)) {
         "light" -> StampPalette(
             cardBg = Color.parseColor("#EBFFFFFF"),
-            cardBorder = Color.parseColor("#330F172A"),
+            cardBorder = Color.parseColor("#240F172A"),
             titleText = Color.parseColor("#FF0F172A"),
             bodyText = Color.parseColor("#FF334155"),
             radarBg = Color.parseColor("#FFE2E8F0"),
             radarGrid = Color.parseColor("#FFCBD5E1"),
-            miniMapBorder = Color.parseColor("#880F172A"),
+            miniMapBorder = Color.parseColor("#220F172A"),
             miniMapPinFill = Color.parseColor("#FFEF4444"),
             miniMapPinOutline = Color.parseColor("#FF991B1B"),
-            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
+            miniMapPinInner = Color.parseColor("#FF111827"),
             bluePin = Color.parseColor("#FF2563EB"),
-            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            bluePinDark = Color.parseColor("#FF0B1120"),
             greenCal = Color.parseColor("#FF16A34A")
         )
         "honey" -> StampPalette(
             cardBg = Color.parseColor("#E324170F"),
-            cardBorder = Color.parseColor("#66FFC83D"),
+            cardBorder = Color.parseColor("#44FFC83D"),
             titleText = Color.parseColor("#FFFFF7E6"),
             bodyText = Color.parseColor("#FFFDE68A"),
             radarBg = Color.parseColor("#FF1A110B"),
             radarGrid = Color.parseColor("#FF3D291C"),
-            miniMapBorder = Color.parseColor("#AAFFC83D"),
+            miniMapBorder = Color.parseColor("#22FFC83D"),
             miniMapPinFill = Color.parseColor("#FFEF4444"),
             miniMapPinOutline = Color.parseColor("#FF991B1B"),
-            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
+            miniMapPinInner = Color.parseColor("#FF111827"),
             bluePin = Color.parseColor("#FF3B82F6"),
-            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            bluePinDark = Color.parseColor("#FF0B1120"),
             greenCal = Color.parseColor("#FF22C55E")
         )
         else -> StampPalette(
-            cardBg = Color.parseColor("#E0060709"),
-            cardBorder = Color.parseColor("#44FFFFFF"),
+            cardBg = Color.parseColor("#EE050507"),
+            cardBorder = Color.parseColor("#24FFFFFF"),
             titleText = Color.WHITE,
             bodyText = Color.parseColor("#FFE5E7EB"),
             radarBg = Color.parseColor("#FF0E1726"),
             radarGrid = Color.parseColor("#FF1E293B"),
-            miniMapBorder = Color.parseColor("#CCFFFFFF"),
+            miniMapBorder = Color.parseColor("#18FFFFFF"),
             miniMapPinFill = Color.parseColor("#FFEF4444"),
             miniMapPinOutline = Color.parseColor("#FF991B1B"),
-            miniMapPinInner = Color.parseColor("#FF7F1D1D"),
-            bluePin = Color.parseColor("#FF2563EB"),
-            bluePinDark = Color.parseColor("#FF1E3A8A"),
+            miniMapPinInner = Color.parseColor("#FF111827"),
+            bluePin = Color.parseColor("#FF3B82F6"),
+            bluePinDark = Color.parseColor("#FF0B1120"),
             greenCal = Color.parseColor("#FF22C55E")
         )
     }
