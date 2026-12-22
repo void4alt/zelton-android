@@ -58,7 +58,7 @@ class TwoHundredToolRegistryTest {
         ToolCategory.entries.forEach { cat ->
             assertTrue("Category $cat must not be empty", (counts[cat] ?: 0) > 0)
         }
-        assertEquals(31, counts[ToolCategory.IMAGE])
+        assertEquals(32, counts[ToolCategory.IMAGE])
         assertEquals(18, counts[ToolCategory.PDF])
         assertEquals(6, counts[ToolCategory.DOCUMENTS])
         assertEquals(39, counts[ToolCategory.DEVELOPER])
@@ -66,7 +66,7 @@ class TwoHundredToolRegistryTest {
         assertEquals(13, counts[ToolCategory.TEXT])
         assertEquals(19, counts[ToolCategory.DATA])
         assertEquals(10, counts[ToolCategory.AUDIO])
-        assertEquals(11, counts[ToolCategory.VIDEO])
+        assertEquals(10, counts[ToolCategory.VIDEO])
         assertEquals(6, counts[ToolCategory.GPS])
         assertEquals(15, counts[ToolCategory.UTILITIES])
         assertEquals(7, counts[ToolCategory.FILES])

@@ -4,27 +4,28 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 
 ## Implemented Tools (200)
 
-### Image (`:tools:image` — 31 tools)
+### Image (`:tools:image` — 32 tools)
 - `image_compress` — Image Compressor (JPEG / WebP quality slider & byte delta, batch-capable)
 - `image_convert` — Image Converter (JPEG / PNG / WebP, batch-capable)
 - `image_resize` — Image Resizer (custom dimensions with optional aspect lock, batch-capable)
-- `image_crop` — Image Cropper (1:1, 4:3, 16:9, center inset %)
+- `image_crop` — Image Cropper (`image_crop_studio`: live aspect-ratio crop overlay `Free` / `1:1` / `4:3` / `16:9` / `9:16` & inset %)
 - `image_rotate` — Image Rotator (90°, 180°, 270°, custom angle)
 - `image_flip` — Image Flipper (horizontal, vertical, both)
-- `image_filters` — Image Filters (brightness, contrast, saturation via `ColorMatrix`)
+- `image_filters` — Image Filters (`image_filters_studio`: live Compose `ColorFilter` preview for brightness, contrast & saturation)
 - `image_grayscale` — Grayscale Converter
 - `image_sepia` — Sepia Filter
-- `image_watermark` — Watermark Creator (custom text, position, opacity, batch-capable)
+- `image_watermark` — Watermark Creator (`image_watermark_studio`: live watermark overlay preview with opacity & placement, batch-capable)
 - `image_metadata` — Image Metadata Viewer (EXIF viewer + optional metadata strip export, batch-capable)
 - `image_color_extract` — Color Extractor (dominant HEX/RGB percentages)
 - `image_palette` — Palette Generator (5-color visual swatch PNG)
 - `image_pixelate` — Image Pixelator
 - `image_blur` — Image Blur (adjustable box blur)
 - `image_sharpen` — Image Sharpen (3×3 convolution)
-- `image_meme` — Meme Generator (top & bottom outlined captions)
+- `image_meme` — Meme Generator (`image_meme_studio`: White/Dark caption boxes via `CaptionBoxRenderer` or classic outlined captions)
 - `image_stitch` — Screenshot Stitcher (vertical or horizontal multi-image)
 - `image_contact_sheet` — Contact Sheet Generator (multi-image grid)
 - `image_to_pdf` — Image-to-PDF (multi-image native `PdfDocument`)
+- `image_to_gif` — Image to GIF (`image_to_gif_studio`: 2–50 reorderable frames, aspect fit, Floyd-Steinberg dither, boomerang/loop & White/Dark caption box)
 - `image_bg_remove` — Background Removal (solid/white/green-screen chroma key to transparent PNG)
 - `image_handwriting_preview` — Handwriting Font Previewer (render notes on lined/cream paper PNG)
 - `image_signature_creator` — Signature Creator (`signature_pad` canvas to transparent PNG / SVG)
@@ -39,15 +40,15 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 
 ### PDF (`:tools:pdf` — 18 tools)
 - `pdf_merge` — Merge PDF
-- `pdf_split` — Split PDF (page range or every page separately)
+- `pdf_split` — Split PDF (`pdf_workbench` visual `PdfRenderer` page selector: page range or every page separately)
 - `pdf_rotate` — Rotate PDF
 - `pdf_compress` — Compress PDF (re-encode at configurable DPI & JPEG quality)
 - `pdf_to_images` — PDF to Images (PNG / JPEG)
 - `images_to_pdf` — Images to PDF
 - `pdf_extract_text` — Extract PDF Text
 - `pdf_metadata` — PDF Metadata Viewer (inspect or strip metadata)
-- `pdf_reorder` — Reorder PDF Pages
-- `pdf_delete_pages` — Delete PDF Pages
+- `pdf_reorder` — Reorder PDF Pages (`pdf_workbench` visual thumbnail page reorder)
+- `pdf_delete_pages` — Delete PDF Pages (`pdf_workbench` visual thumbnail page deletion)
 - `pdf_watermark` — Add Watermark
 - `pdf_page_count` — PDF Page Counter
 - `pdf_page_numbers` — PDF Page Number Adder (customizable page numbering across pages)
@@ -81,12 +82,12 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `dev_url_decode` — URL Decoder
 - `dev_jwt_decode` — JWT Decoder
 - `dev_uuid` — UUID v4/v7 Generator
-- `dev_regex` — Regex Tester
+- `dev_regex` — Regex Tester (`dev_pro_studio`: live match-span highlighting & capture groups table)
 - `dev_hash` — Hash Generator (MD5, SHA-1, SHA-256, SHA-512)
 - `dev_timestamp` — Timestamp / Unix Converter
-- `dev_color_convert` — Color Converter (HEX / RGB / HSL / WCAG contrast)
+- `dev_color_convert` — Color Converter (`dev_pro_studio`: live swatch, RGB/HSL sliders & WCAG AA/AAA contrast badges)
 - `dev_markdown_editor` — Markdown Editor
-- `dev_diff` — Diff Checker
+- `dev_diff` — Diff Checker (`dev_pro_studio`: colorized `+`/`-` diff lines)
 - `dev_http_builder` — HTTP Request Builder (offline cURL + optional live HTTP request)
 - `dev_qr_gen` — QR Generator (ZXing PNG)
 - `dev_password` — Password Generator (`SecureRandom`)
@@ -170,7 +171,7 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `data_chart_gen` — Data Visualization Generator (Bar, Line or Pie chart PNG from CSV)
 
 ### Audio (`:tools:audio` — 10 tools)
-- `audio_trim` — Audio Trimmer (Media3)
+- `audio_trim` — Audio Trimmer (`media_trim_studio`: PCM amplitude waveform scrubber & live playback preview)
 - `audio_convert` — Audio Converter (WAV PCM / M4A AAC)
 - `audio_metadata` — Audio Metadata Viewer
 - `audio_speed` — Audio Speed Adjustment (Media3 Sonic)
@@ -181,15 +182,14 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - `audio_fade` — Audio Fade In / Out (envelope DSP to WAV)
 - `audio_silence_remover` — Audio Silence Remover (trim quiet pauses locally)
 
-### Video (`:tools:video` — 11 tools)
+### Video (`:tools:video` — 10 tools)
 - `video_compress` — Video Compressor (Media3 480p/720p/1080p)
-- `video_trim` — Video Trimmer (Media3)
+- `video_trim` — Video Trimmer (`media_trim_studio`: filmstrip thumbnail scrubber)
 - `video_convert` — Video Converter (MP4 H.264 / H.265)
 - `video_metadata` — Video Metadata Viewer
 - `video_thumbnail` — Video Thumbnail Extractor
-- `video_to_gif` — GIF Creator (GIF89a)
+- `video_to_gif` — Video to GIF (`video_to_gif_studio`: filmstrip scrubber, speed/FPS/width, Floyd-Steinberg dither, boomerang/loop & White/Dark caption box)
 - `gif_frames` — GIF Frame Extractor (GIF89a)
-- `video_gif_pro` — Video to GIF Converter (custom-width, high-FPS animated GIFs)
 - `video_subtitle_extractor` — Video Subtitle Extractor (embedded timed-text / SRT / WebVTT tracks)
 - `video_frame_capture` — Video Frame Capture (full-resolution PNG stills at exact seconds)
 - `video_aspect_ratio` — Video Aspect Ratio Converter (16:9, 9:16 Reels/Shorts, 1:1 Square, 4:5 Portrait)
@@ -233,8 +233,14 @@ Every tool listed below has a complete native Android/Kotlin implementation regi
 - **Student Hub (`HubScreens.kt`)**: Dedicated screen accessible from Home (`hub/student`) with tool search, Room-backed deadline/exam/timetable quick tracker (`student_items`), all 25 Student tools, and academic writing/citation shortcuts.
 - **Developer Center (`HubScreens.kt`)**: Dedicated screen accessible from Home (`hub/developer`) grouping sandboxed playgrounds (`dev_html_preview`, `dev_js_playground`, `dev_python_playground`, `dev_sql_playground`), CSS & SVG visual generators, and all 39 Developer tools.
 - **GPS Geotag Studio (`GpsGeotagStudioPanel.kt`)**: Flagship 3-mode studio (`1. Live GPS`, `2. Custom Map`, `3. EXIF Editor`) supporting camera/gallery import, explicit confirmation, non-JPEG-to-JPEG EXIF conversion, offline city index + optional OpenStreetMap Nominatim/Leaflet when online, GPS tag stripping, and EXIF read-back verification.
+- **Interactive Media, Image, PDF & Dev Studios**:
+  - `GifStudioPanels.kt`: `VideoToGifStudioPanel` (`video_to_gif_studio`) & `ImageToGifStudioPanel` (`image_to_gif_studio`) with filmstrip/frame-queue controls, Floyd-Steinberg dithering, Boomerang/Loop modes, native `coil-gif` playback, and `CaptionBoxRenderer` White/Dark caption box WYSIWYG preview.
+  - `ImageStudioPanels.kt`: `ImageMemeCaptionStudioPanel` (`image_meme_studio` with White/Dark caption box or Classic Meme), `ImageCropStudioPanel` (`image_crop_studio`), `ImageFiltersStudioPanel` (`image_filters_studio`), and `ImageWatermarkStudioPanel` (`image_watermark_studio`).
+  - `PdfWorkbenchPanel.kt`: `PdfWorkbenchPanel` (`pdf_workbench`) visual `PdfRenderer` thumbnail selector/reorderer for `pdf_split`, `pdf_delete_pages`, and `pdf_reorder`.
+  - `MediaScrubberPanels.kt`: `MediaTrimStudioPanel` (`media_trim_studio`) for `audio_trim` and `video_trim`.
+  - `DevProStudioPanels.kt`: `DevProStudioPanel` (`dev_pro_studio`) for `dev_regex`, `dev_diff`, and `dev_color_convert`.
 - **Part 10 Studio & UX Enhancements**:
-  - `OutputFileViewerDialog` to inspect generated images, multi-page PDFs, ZIP entries, CSV tables, code/text, audio, video, and binary SHA-256/hex dumps before saving.
+  - `OutputFileViewerDialog` to inspect generated images (including animated GIF playback with frame count badge & Play/Pause toggle), multi-page PDFs, ZIP entries, CSV tables, code/text, audio, video, and binary SHA-256/hex dumps before saving.
   - **Extract to New Folder** / **Save All to New Folder** (`SafFileHelper.saveFilesToNewFolder`) and **Download All as ZIP** (`SafFileHelper.createZipArchiveFromGeneratedFiles`).
   - Global `Ctrl+K` / `Cmd+K` Quick Search command dialog (`QuickSearchCommandDialog`), Tool Info bottom sheet (`usageGuide`, `supportedFormatsLabel`, `relatedToolIds`), and multi-file `supportsBatch` execution.
 

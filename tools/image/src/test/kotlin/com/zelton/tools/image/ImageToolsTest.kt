@@ -7,6 +7,7 @@ import android.graphics.Color
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.media.GifCodec
 import com.zelton.domain.model.ToolExecutionRequest
 import com.zelton.domain.model.ToolExecutionResult
 import kotlinx.coroutines.CancellationException
@@ -18,9 +19,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageToolsTest {
     private fun createTempPng(context: Context, w: Int = 64, h: Int = 48, color: Int = Color.BLUE): String {
         val f = File.createTempFile("test_img_", ".png", context.cacheDir)
@@ -380,5 +383,62 @@ class ImageToolsTest {
             ToolExecutionRequest(inputUris = listOf(jpgUri, pngUri), options = mapOf("stripExif" to "true"))
         ) as ToolExecutionResult.FileOutput
         assertEquals(2, batchMeta.files.size)
+    }
+
+    @Test
+    fun imageToGifAndMemeCaptionBoxEnginesWork() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val saf = SafFileHelper(ctx)
+        saf.clearAllCachedFiles()
+
+        val u1 = createTempPng(ctx, 120, 80, Color.RED)
+        val u2 = createTempPng(ctx, 80, 120, Color.BLUE)
+        val u3 = createTempPng(ctx, 100, 100, Color.GREEN)
+
+        val gifTool = ImageToGifTool(saf)
+        assertTrue(gifTool.execute(ToolExecutionRequest(inputUris = listOf(u1))) is ToolExecutionResult.Error)
+
+        val gifRes = gifTool.execute(
+            ToolExecutionRequest(
+                inputUris = listOf(u1, u2, u3),
+                options = mapOf(
+                    "fps" to "5",
+                    "widthPx" to "160 px",
+                    "fitMode" to "Contain White",
+                    "loopMode" to "Boomerang",
+                    "dither" to "true",
+                    "captionEnabled" to "true",
+                    "captionText" to "Boomerang Slideshow",
+                    "captionPosition" to "Top",
+                    "captionTheme" to "White"
+                )
+            )
+        ) as ToolExecutionResult.FileOutput
+        val outGif = File(gifRes.files.first().filePath)
+        assertTrue(outGif.name.endsWith("_slideshow.gif"))
+        assertEquals("image/gif", gifRes.files.first().mimeType)
+        val decodedFrames = GifCodec.decodeGifFrames(outGif.readBytes())
+        // 3 frames in Boomerang -> 3 + 1 = 4 frames
+        assertEquals(4, decodedFrames.size)
+        decodedFrames.forEach { it.recycle() }
+
+        val memeRes = MemeGeneratorTool(saf).execute(
+            ToolExecutionRequest(
+                inputUris = listOf(u1),
+                options = mapOf(
+                    "styleMode" to "White Caption Box",
+                    "boxPosition" to "Top",
+                    "boxTheme" to "White",
+                    "topText" to "When the GIF engine ships clean"
+                )
+            )
+        ) as ToolExecutionResult.FileOutput
+        val memeBmp = BitmapFactory.decodeFile(memeRes.files.first().filePath)
+        try {
+            assertEquals(120, memeBmp.width)
+            assertTrue("Expected White Caption Box to expand height above 80, got ${memeBmp.height}", memeBmp.height > 80)
+        } finally {
+            memeBmp.recycle()
+        }
     }
 }

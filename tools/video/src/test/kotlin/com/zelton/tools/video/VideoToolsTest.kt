@@ -19,9 +19,32 @@ import java.io.File
 class VideoToolsTest {
 
     @Test
-    fun videoDescriptorsCountIsEleven() {
-        assertEquals(11, VideoDescriptors.all.size)
-        assertEquals(11, VideoDescriptors.all.map { it.id }.toSet().size)
+    fun videoDescriptorsCountIsTen() {
+        assertEquals(10, VideoDescriptors.all.size)
+        assertEquals(10, VideoDescriptors.all.map { it.id }.toSet().size)
+        assertTrue(VideoDescriptors.all.none { it.id == "video_gif_pro" })
+        val gifDef = VideoDescriptors.all.first { it.id == "video_to_gif" }
+        assertEquals("video_to_gif_studio", gifDef.specialUiKey)
+        assertEquals("media_trim_studio", VideoDescriptors.all.first { it.id == "video_trim" }.specialUiKey)
+    }
+
+    @Test
+    fun videoToGifToolValidatesInputsAndTimeBounds() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val saf = SafFileHelper(ctx)
+        val tool = VideoToGifTool(ctx, saf)
+
+        assertTrue(tool.execute(ToolExecutionRequest()) is ToolExecutionResult.Error)
+
+        val dummyUri = "file://${File(ctx.cacheDir, "dummy.mp4").absolutePath}"
+        assertTrue(
+            tool.execute(
+                ToolExecutionRequest(
+                    inputUris = listOf(dummyUri),
+                    options = mapOf("startSec" to "5", "endSec" to "3")
+                )
+            ) is ToolExecutionResult.Error
+        )
     }
 
     @Test

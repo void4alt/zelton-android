@@ -459,6 +459,118 @@ fun ToolScreen(
                                 )
                                 "pomodoro_timer" -> PomodoroPanel()
                                 "flashcard_quiz" -> FlashcardQuizPanel()
+                                "video_to_gif_studio" -> VideoToGifStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickVideo = { singleFilePicker.launch(arrayOf("video/*")) },
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it },
+                                    onShowMessage = showMessage
+                                )
+                                "image_to_gif_studio" -> ImageToGifStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImages = { multiFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onMoveFile = viewModel::moveInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "image_meme_studio" -> ImageMemeCaptionStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "image_crop_studio" -> ImageCropStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "image_filters_studio" -> ImageFiltersStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImage = { singleFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "image_watermark_studio" -> ImageWatermarkStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickImages = { multiFilePicker.launch(arrayOf("image/*")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "pdf_workbench" -> PdfWorkbenchPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickPdf = { singleFilePicker.launch(arrayOf("application/pdf")) },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "media_trim_studio" -> MediaTrimStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    onPickMedia = {
+                                        val mimes = if (def.inputType == ToolInputType.AUDIO) {
+                                            arrayOf("audio/*", "application/ogg")
+                                        } else {
+                                            arrayOf("video/*")
+                                        }
+                                        singleFilePicker.launch(mimes)
+                                    },
+                                    onRemoveFile = viewModel::removeInputFile,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onSaveFile = handleSaveFile,
+                                    onShareFile = handleShareFile,
+                                    onViewFile = { inspectedFile = it }
+                                )
+                                "dev_pro_studio" -> DevProStudioPanel(
+                                    def = def,
+                                    state = state,
+                                    textFieldValue = textFieldValue,
+                                    onTextFieldValueChange = { next ->
+                                        textFieldValue = next
+                                        viewModel.onTextInputChanged(next.text)
+                                    },
+                                    onPasteClick = handlePasteText,
+                                    onLoadSampleClick = viewModel::loadSample,
+                                    onOptionChanged = viewModel::onOptionChanged,
+                                    onRunNow = viewModel::runNow,
+                                    onCopyOutput = handleCopyText,
+                                    onExportOutput = handleExportText,
+                                    onShareOutput = handleShareText
+                                )
                             }
                         }
                     }

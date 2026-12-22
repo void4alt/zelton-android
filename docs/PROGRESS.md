@@ -2,30 +2,31 @@
 
 Status legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Verified`
 
-Summary: **200 implemented tools** across **12 categories** (**200 Verified** across `TwoHundredToolRegistryTest`, module unit tests, and live Android 15 `emulator-5554` execution in `AllToolsInstrumentationTest.all200RegisteredToolsExecuteCleanlyOnAndroid15` — 1/1 passed in 78.604s, 0 failures, 0 skipped). Optional live HTTP send in `dev_http_builder`, optional live FX sync in `util_currency`, optional live OSM/Nominatim map tiles in `gps_geotag_custom`, live mic hardware capture in `audio_recorder`, and physical CameraX viewfinder in `util_qr_scan` are noted below.
+Summary: **200 implemented tools** across **12 categories** (**200 Verified** across `TwoHundredToolRegistryTest`, `:core`/`:tools:video`/`:tools:image`/`:app` unit tests, `AllToolsInstrumentationTest` (`1/1` passed on Android 15 `emulator-5554`), and visual studio UI QA). Optional live HTTP send in `dev_http_builder`, optional live FX sync in `util_currency`, optional live OSM/Nominatim map tiles in `gps_geotag_custom`, live mic hardware capture in `audio_recorder`, and physical CameraX viewfinder in `util_qr_scan` are noted below.
 
 | Category | Tool ID | Tool Name | Status | Notes |
 |---|---|---|---|---|
 | Image | `image_compress` | Image Compressor | Verified | `ImageToolsTest` |
 | Image | `image_convert` | Image Converter | Verified | `ImageToolsTest` |
 | Image | `image_resize` | Image Resizer | Verified | `ImageToolsTest` |
-| Image | `image_crop` | Image Cropper | Verified | `ImageToolsTest` |
+| Image | `image_crop` | Image Cropper | Verified | `ImageToolsTest` + `ImageCropStudioPanel` (`image_crop_studio`); visually verified on Android 15 |
 | Image | `image_rotate` | Image Rotator | Verified | `ImageToolsTest` |
 | Image | `image_flip` | Image Flipper | Verified | `ImageToolsTest` |
-| Image | `image_filters` | Image Filters | Verified | `ImageToolsTest` |
+| Image | `image_filters` | Image Filters | Verified | `ImageToolsTest` + `ImageFiltersStudioPanel` (`image_filters_studio`); visually verified on Android 15 |
 | Image | `image_grayscale` | Grayscale Converter | Verified | `ImageToolsTest` |
 | Image | `image_sepia` | Sepia Filter | Verified | `ImageToolsTest` |
-| Image | `image_watermark` | Watermark Creator | Verified | `ImageToolsTest` |
+| Image | `image_watermark` | Watermark Creator | Verified | `ImageToolsTest` + `ImageWatermarkStudioPanel` (`image_watermark_studio`); `AllToolsInstrumentationTest` (Android 15) |
 | Image | `image_metadata` | Image Metadata Viewer | Verified | `ImageToolsTest` |
 | Image | `image_color_extract` | Color Extractor | Verified | `ImageToolsTest` |
 | Image | `image_palette` | Palette Generator | Verified | `ImageToolsTest` |
 | Image | `image_pixelate` | Image Pixelator | Verified | `ImageToolsTest` |
 | Image | `image_blur` | Image Blur | Verified | `ImageToolsTest` |
 | Image | `image_sharpen` | Image Sharpen | Verified | `ImageToolsTest` |
-| Image | `image_meme` | Meme Generator | Verified | `ImageToolsTest` |
+| Image | `image_meme` | Meme Generator | Verified | `ImageToolsTest` + `CaptionBoxRenderer` + `ImageMemeCaptionStudioPanel` (`image_meme_studio`); visually verified on Android 15 |
 | Image | `image_stitch` | Screenshot Stitcher | Verified | `ImageToolsTest` |
 | Image | `image_contact_sheet` | Contact Sheet Generator | Verified | `ImageToolsTest` |
 | Image | `image_to_pdf` | Image-to-PDF | Verified | `ImageToolsTest` |
+| Image | `image_to_gif` | Image to GIF | Verified | `ImageExtraTools` + `GifCodec` + `CaptionBoxRenderer` + `ImageToGifStudioPanel` (`image_to_gif_studio`); `ImageToolsTest`, `TwoHundredToolRegistryTest`, visually verified on Android 15 |
 | Image | `image_bg_remove` | Background Removal | Verified | `ImageToolsTest` |
 | Image | `image_handwriting_preview` | Handwriting Font Previewer | Verified | `ImageExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Image | `image_signature_creator` | Signature Creator | Verified | `ImageExtraTools` + `SignaturePadPanel` (`signature_pad`); `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
@@ -38,15 +39,15 @@ Summary: **200 implemented tools** across **12 categories** (**200 Verified** ac
 | Image | `image_social_resizer` | Social Media Post Resizer | Verified | `ImageExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Image | `image_certificate_gen` | Certificate Generator | Verified | `ImageExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | PDF | `pdf_merge` | Merge PDF | Verified | `PdfToolsTest` |
-| PDF | `pdf_split` | Split PDF | Verified | `PdfToolsTest` |
+| PDF | `pdf_split` | Split PDF | Verified | `PdfToolsTest` + `PdfWorkbenchPanel` (`pdf_workbench`); visually verified on Android 15 |
 | PDF | `pdf_rotate` | Rotate PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_compress` | Compress PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_to_images` | PDF to Images | Verified | `PdfToolsTest` |
 | PDF | `images_to_pdf` | Images to PDF | Verified | `PdfToolsTest` |
 | PDF | `pdf_extract_text` | Extract PDF Text | Verified | `PdfToolsTest` |
 | PDF | `pdf_metadata` | PDF Metadata Viewer | Verified | `PdfToolsTest` |
-| PDF | `pdf_reorder` | Reorder PDF Pages | Verified | `PdfToolsTest` |
-| PDF | `pdf_delete_pages` | Delete PDF Pages | Verified | `PdfToolsTest` |
+| PDF | `pdf_reorder` | Reorder PDF Pages | Verified | `PdfToolsTest` + `PdfWorkbenchPanel` (`pdf_workbench`); `AllToolsInstrumentationTest` (Android 15) |
+| PDF | `pdf_delete_pages` | Delete PDF Pages | Verified | `PdfToolsTest` + `PdfWorkbenchPanel` (`pdf_workbench`); `AllToolsInstrumentationTest` (Android 15) |
 | PDF | `pdf_watermark` | Add Watermark | Verified | `PdfToolsTest` |
 | PDF | `pdf_page_count` | PDF Page Counter | Verified | `PdfToolsTest` |
 | PDF | `pdf_page_numbers` | PDF Page Number Adder | Verified | `PdfExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
@@ -76,12 +77,12 @@ Summary: **200 implemented tools** across **12 categories** (**200 Verified** ac
 | Developer | `dev_url_decode` | URL Decoder | Verified | `DeveloperToolsTest` |
 | Developer | `dev_jwt_decode` | JWT Decoder | Verified | `DeveloperToolsTest` |
 | Developer | `dev_uuid` | UUID v4/v7 Generator | Verified | `DeveloperToolsTest` |
-| Developer | `dev_regex` | Regex Tester | Verified | `DeveloperToolsTest` |
+| Developer | `dev_regex` | Regex Tester | Verified | `DeveloperToolsTest` + `DevProStudioPanel` (`dev_pro_studio`); visually verified on Android 15 |
 | Developer | `dev_hash` | Hash Generator | Verified | `DeveloperToolsTest` |
 | Developer | `dev_timestamp` | Timestamp / Unix Converter | Verified | `DeveloperToolsTest` |
-| Developer | `dev_color_convert` | Color Converter | Verified | `DeveloperToolsTest` |
+| Developer | `dev_color_convert` | Color Converter | Verified | `DeveloperToolsTest` + `DevProStudioPanel` (`dev_pro_studio`); visually verified on Android 15 |
 | Developer | `dev_markdown_editor` | Markdown Editor | Verified | `DeveloperToolsTest` |
-| Developer | `dev_diff` | Diff Checker | Verified | `DeveloperToolsTest` |
+| Developer | `dev_diff` | Diff Checker | Verified | `DeveloperToolsTest` + `DevProStudioPanel` (`dev_pro_studio`); visually verified on Android 15 |
 | Developer | `dev_http_builder` | HTTP Request Builder | Verified | Offline cURL verified in `DeveloperToolsTest`; live send requires network |
 | Developer | `dev_qr_gen` | QR Generator | Verified | `DeveloperToolsTest` |
 | Developer | `dev_password` | Password Generator | Verified | `DeveloperToolsTest` |
@@ -157,7 +158,7 @@ Summary: **200 implemented tools** across **12 categories** (**200 Verified** ac
 | Data | `data_random_dataset` | Random Dataset Generator | Verified | `DataExtraTools` (`DataExtraToolsTest`); `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Data | `data_column_stats` | Column Statistics Calculator | Verified | `DataExtraTools` (`DataExtraToolsTest`); `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Data | `data_chart_gen` | Data Visualization Generator | Verified | `DataExtraTools` (`DataExtraToolsTest`); `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
-| Audio | `audio_trim` | Audio Trimmer | Verified | `AudioToolsTest` + live `emulator-5554` Media3 execution (`AllToolsInstrumentationTest`) |
+| Audio | `audio_trim` | Audio Trimmer | Verified | `AudioToolsTest` + `MediaTrimStudioPanel` (`media_trim_studio`); visually verified on Android 15 |
 | Audio | `audio_convert` | Audio Converter | Verified | `AudioToolsTest` + live `emulator-5554` MediaCodec/WAV execution (`AllToolsInstrumentationTest`) |
 | Audio | `audio_metadata` | Audio Metadata Viewer | Verified | `AudioToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
 | Audio | `audio_speed` | Audio Speed Adjustment | Verified | `AudioToolsTest` + live `emulator-5554` Media3/Sonic execution (`AllToolsInstrumentationTest`) |
@@ -168,13 +169,12 @@ Summary: **200 implemented tools** across **12 categories** (**200 Verified** ac
 | Audio | `audio_fade` | Audio Fade In / Out | Verified | `AudioExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Audio | `audio_silence_remover` | Audio Silence Remover | Verified | `AudioExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Video | `video_compress` | Video Compressor | Verified | `VideoToolsTest` + live `emulator-5554` Media3/MediaCodec execution (`AllToolsInstrumentationTest`) |
-| Video | `video_trim` | Video Trimmer | Verified | `VideoToolsTest` + live `emulator-5554` Media3 execution (`AllToolsInstrumentationTest`) |
+| Video | `video_trim` | Video Trimmer | Verified | `VideoToolsTest` + `MediaTrimStudioPanel` (`media_trim_studio`); `AllToolsInstrumentationTest` (Android 15) |
 | Video | `video_convert` | Video Converter | Verified | `VideoToolsTest` + live `emulator-5554` Media3/MediaCodec execution (`AllToolsInstrumentationTest`) |
 | Video | `video_metadata` | Video Metadata Viewer | Verified | `VideoToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
 | Video | `video_thumbnail` | Video Thumbnail Extractor | Verified | `VideoToolsTest` + live `emulator-5554` `MediaMetadataRetriever` (`AllToolsInstrumentationTest`) |
-| Video | `video_to_gif` | GIF Creator | Verified | `GifCodecTest` (GIF89a encoding) & `VideoToolsTest` (validation/cleanup) |
+| Video | `video_to_gif` | Video to GIF | Verified | `GifCodecTest`, `VideoToolsTest`, `VideoToGifStudioPanel` (`video_to_gif_studio`) + `CaptionBoxRenderer`; visually verified on Android 15 |
 | Video | `gif_frames` | GIF Frame Extractor | Verified | `GifCodecTest` & `VideoToolsTest` (multi-frame GIF89a extraction & corrupt/budget guards) |
-| Video | `video_gif_pro` | Video to GIF Converter | Verified | `VideoExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Video | `video_subtitle_extractor` | Video Subtitle Extractor | Verified | `VideoExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Video | `video_frame_capture` | Video Frame Capture | Verified | `VideoExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |
 | Video | `video_aspect_ratio` | Video Aspect Ratio Converter | Verified | `VideoExtraTools`; `TwoHundredToolRegistryTest` + `AllToolsInstrumentationTest` (Android 15) |

@@ -330,6 +330,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 13,
+        specialUiKey = "dev_pro_studio",
         sampleInput = "Order #1024 shipped on 2026-12-05\nOrder #2048 shipped on 2026-12-06",
         options = listOf(
             ToolOption.TextOption("pattern", "Regex Pattern", "e.g. Order #(\\d+)", "Order #(\\d+)"),
@@ -381,6 +382,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 23,
+        specialUiKey = "dev_pro_studio",
         sampleInput = "#7C5CFF",
         actionLabel = "Convert Color"
     )
@@ -410,6 +412,7 @@ object DevDescriptors {
         outputType = ToolOutputType.TEXT,
         supportsLivePreview = true,
         popularRank = 26,
+        specialUiKey = "dev_pro_studio",
         sampleInput = "val minSdk = 24\nval targetSdk = 34",
         options = listOf(
             ToolOption.TextOption("compareTo", "Target Text", "Paste modified version", "val minSdk = 26\nval targetSdk = 35", multiline = true)

@@ -15,7 +15,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,6 +68,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +77,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.zelton.core.io.SafFileHelper
 import com.zelton.designsystem.components.ZeltonCard
 import com.zelton.designsystem.components.ZeltonCategoryChip
@@ -147,6 +153,7 @@ internal fun OutputFileViewerDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .padding(ZeltonSpacing.md),
             shape = ZeltonTheme.shapes.large,
             color = colors.backgroundPrimary,
@@ -251,68 +258,153 @@ internal fun OutputFileViewerDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImageViewerPane(file: GeneratedFile) {
     val colors = ZeltonTheme.colors
+    val context = LocalContext.current
     var zoomed by remember { mutableStateOf(false) }
-    val dims = rememberImageDimensions("file://${file.filePath}")
+    var playingGif by remember(file.filePath) { mutableStateOf(true) }
+    var coilLoaded by remember(file.filePath) { mutableStateOf(false) }
+    val isGif = remember(file) {
+        file.mimeType.equals("image/gif", ignoreCase = true) ||
+            file.displayName.endsWith(".gif", ignoreCase = true)
+    }
+    val dims by produceState<ImageMetadataInfo?>(initialValue = null, file.filePath) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val target = File(file.filePath)
+                if (!target.exists()) return@runCatching null
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(target.absolutePath, opts)
+                if (opts.outWidth > 0 && opts.outHeight > 0) {
+                    ImageMetadataInfo(opts.outWidth, opts.outHeight)
+                } else null
+            }.getOrNull()
+        }
+    }
+    val gifFrameCount by produceState<Int?>(initialValue = null, file.filePath, isGif) {
+        if (!isGif) {
+            value = null
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            countGifFramesFast(File(file.filePath))
+        }
+    }
+    val fallbackBitmap by produceState<Bitmap?>(initialValue = null, file.filePath) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val target = File(file.filePath)
+                if (!target.exists()) return@runCatching null
+                decodePreviewBitmap(context, Uri.fromFile(target).toString(), 1080)
+            }.getOrNull()
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.sm)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(ZeltonSpacing.xs)
         ) {
+            if (isGif) {
+                Surface(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    shape = RoundedCornerShape(6.dp),
+                    color = colors.primaryAccent
+                ) {
+                    val statusWord = if (playingGif) "PLAYING" else "PAUSED"
+                    val frameSuffix = gifFrameCount?.let { " · ${it}f" }.orEmpty()
+                    Text(
+                        text = "ANIMATED GIF$frameSuffix · $statusWord",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
             Text(
                 text = dims?.let { "${it.width} × ${it.height} px" } ?: "Image preview",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.textSecondary
+                color = colors.textSecondary,
+                modifier = Modifier.align(Alignment.CenterVertically)
             )
+            if (isGif) {
+                ZeltonTextButton(
+                    text = if (playingGif) "Pause" else "Play",
+                    onClick = { playingGif = !playingGif }
+                )
+            }
             ZeltonTextButton(
                 text = if (zoomed) "Fit screen" else "Zoom 2x",
                 onClick = { zoomed = !zoomed },
                 leadingIcon = if (zoomed) Icons.Rounded.ZoomOut else Icons.Rounded.ZoomIn
             )
         }
-        val boxModifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .clip(ZeltonTheme.shapes.input)
-            .background(colors.surfaceCard)
-            .let { base ->
-                if (zoomed) {
-                    base
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState())
-                } else base
-            }
 
-        Box(
-            modifier = boxModifier,
+        val imageRequest = remember(file.filePath, context) {
+            ImageRequest.Builder(context)
+                .data(File(file.filePath))
+                .allowHardware(false)
+                .build()
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(ZeltonTheme.shapes.input)
+                .background(colors.surfaceCard)
+                .let { base ->
+                    if (zoomed) {
+                        base
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                    } else base
+                },
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = File(file.filePath),
-                contentDescription = file.displayName,
-                contentScale = ContentScale.Fit,
-                modifier = if (zoomed) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height(720.dp)
-                        .graphicsLayer {
-                            scaleX = 1.75f
-                            scaleY = 1.75f
-                        }
-                        .clickable { zoomed = false }
-                } else {
-                    Modifier
-                        .fillMaxSize()
-                        .clickable { zoomed = true }
+            val contentMod = if (zoomed) {
+                Modifier
+                    .width(maxWidth)
+                    .height(720.dp)
+                    .graphicsLayer {
+                        scaleX = 1.75f
+                        scaleY = 1.75f
+                    }
+                    .clickable { zoomed = false }
+            } else {
+                Modifier
+                    .width(maxWidth)
+                    .height(maxHeight)
+                    .clickable { zoomed = true }
+            }
+
+            if ((isGif && !playingGif) || !coilLoaded) {
+                fallbackBitmap?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = file.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = contentMod
+                    )
                 }
-            )
+            }
+            if (!isGif || playingGif) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = file.displayName,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { coilLoaded = true },
+                    onError = { coilLoaded = false },
+                    modifier = contentMod
+                )
+            }
         }
     }
 }
@@ -977,3 +1069,47 @@ private fun parseCsvRowSimple(line: String): List<String> {
     cells.add(cur.toString())
     return cells
 }
+
+private fun countGifFramesFast(file: File): Int? = runCatching {
+    val bytes = file.readBytes()
+    if (bytes.size < 13) return null
+    val packed = bytes[10].toInt() and 0xFF
+    var pos = 13
+    if ((packed and 0x80) != 0) {
+        pos += 3 * (1 shl ((packed and 0x07) + 1))
+    }
+    var frames = 0
+    while (pos < bytes.size) {
+        when (bytes[pos].toInt() and 0xFF) {
+            0x2C -> {
+                frames++
+                if (pos + 10 > bytes.size) break
+                val lPacked = bytes[pos + 9].toInt() and 0xFF
+                pos += 10
+                if ((lPacked and 0x80) != 0) {
+                    pos += 3 * (1 shl ((lPacked and 0x07) + 1))
+                }
+                if (pos >= bytes.size) break
+                pos++
+                while (pos < bytes.size) {
+                    val subLen = bytes[pos].toInt() and 0xFF
+                    pos++
+                    if (subLen == 0) break
+                    pos += subLen
+                }
+            }
+            0x21 -> {
+                pos += 2
+                while (pos < bytes.size) {
+                    val subLen = bytes[pos].toInt() and 0xFF
+                    pos++
+                    if (subLen == 0) break
+                    pos += subLen
+                }
+            }
+            0x3B -> break
+            else -> pos++
+        }
+    }
+    frames.takeIf { it > 0 }
+}.getOrNull()

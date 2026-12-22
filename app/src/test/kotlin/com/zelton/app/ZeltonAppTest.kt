@@ -593,7 +593,7 @@ class ZeltonAppTest {
             "audio_voice_export" to Provider { VoiceRecorderExportTool(ctx, saf) },
             "audio_fade" to Provider { AudioFadeTool(ctx, saf) },
             "audio_silence_remover" to Provider { AudioSilenceRemoverTool(ctx, saf) },
-            "video_gif_pro" to Provider { VideoToGifConverterTool(ctx, saf) },
+            "image_to_gif" to Provider { ImageToGifTool(saf) },
             "video_subtitle_extractor" to Provider { VideoSubtitleExtractorTool(ctx) },
             "video_frame_capture" to Provider { VideoFrameCaptureTool(ctx, saf) },
             "video_aspect_ratio" to Provider { VideoAspectRatioTool(ctx, saf) },

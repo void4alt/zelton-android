@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.media.CaptionBoxRenderer
+import com.zelton.core.media.GifCodec
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolDefinition
@@ -557,6 +559,126 @@ class CertificateGeneratorTool @Inject constructor(private val saf: SafFileHelpe
     }
 }
 
+class ImageToGifTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool {
+    override val definition = ImageDescriptors.imageToGif
+    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val uris = request.inputUris.take(50)
+        if (uris.size < 2) return ToolExecutionResult.Error("Select at least 2 images to create an animated GIF")
+
+        val fps = request.optionInt("fps", 4).coerceIn(1, 20)
+        val delayMs = request.optionString("delayMs", "").trim().toIntOrNull()?.takeIf { it in 20..5000 }
+        val delayCs = if (delayMs != null) (delayMs / 10).coerceIn(2, 500) else (100 / fps).coerceIn(2, 500)
+        val targetW = request.optionString("widthPx", "480 px").substringBefore(' ').toIntOrNull()?.coerceIn(160, 720) ?: 480
+        val fitMode = request.optionString("fitMode", "Contain White")
+        val loopMode = request.optionString("loopMode", "Infinite")
+        val dither = request.optionBoolean("dither", true)
+        val captionEnabled = request.optionBoolean("captionEnabled", false)
+        val captionText = request.optionString("captionText", "").trim()
+        val captionPosition = request.optionString("captionPosition", "Top")
+        val captionTheme = request.optionString("captionTheme", "White")
+        val captionSize = request.optionString("captionSize", "Medium")
+        val captionAlign = request.optionString("captionAlign", "Center")
+
+        val frames = mutableListOf<Bitmap>()
+        var outFile: java.io.File? = null
+        return try {
+            val firstBase = runCatching { saf.inspectUri(uris.first()).displayName }.getOrDefault("images")
+                .substringBeforeLast('.')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "images" }
+
+            var targetH = targetW
+            uris.forEachIndexed { idx, uri ->
+                onProgress((idx + 1f) / uris.size, "Processing frame ${idx + 1}/${uris.size}…")
+                val (src, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 1080)
+                try {
+                    if (idx == 0) {
+                        targetH = ((targetW.toDouble() / max(src.width, 1)) * src.height).roundToInt().coerceIn(120, 960)
+                    }
+                    val fitted = when {
+                        fitMode.contains("Crop", ignoreCase = true) -> cropCenterAspectAndResize(src, targetW, targetH)
+                        fitMode.contains("Match", ignoreCase = true) -> Bitmap.createScaledBitmap(src, targetW, targetH, true)
+                        else -> {
+                            val bg = if (fitMode.contains("Black", ignoreCase = true)) Color.BLACK else Color.WHITE
+                            containOnCanvas(src, targetW, targetH, bg)
+                        }
+                    }
+                    val finalFrame = if (captionEnabled && captionText.isNotEmpty()) {
+                        val captioned = CaptionBoxRenderer.applyCaptionBar(
+                            bitmap = fitted,
+                            text = captionText,
+                            position = captionPosition,
+                            theme = captionTheme,
+                            fontSize = captionSize,
+                            align = captionAlign
+                        )
+                        if (captioned !== fitted && !fitted.isRecycled) fitted.recycle()
+                        captioned
+                    } else {
+                        fitted
+                    }
+                    frames.add(finalFrame)
+                } finally {
+                    if (!src.isRecycled) src.recycle()
+                }
+            }
+            if (frames.size < 2) return ToolExecutionResult.Error("Unable to decode at least 2 images")
+
+            val encodeFrames = if (loopMode.equals("Boomerang", ignoreCase = true)) {
+                GifCodec.buildBoomerangFrames(frames)
+            } else {
+                frames
+            }
+            val loopCount = if (loopMode.equals("Play Once", ignoreCase = true)) 1 else 0
+            outFile = saf.createOutputFile("${firstBase}_slideshow.gif")
+            outFile.outputStream().use {
+                GifCodec.encodeAnimatedGif(
+                    frames = encodeFrames,
+                    delayCentiseconds = delayCs,
+                    out = it,
+                    dither = dither,
+                    loopCount = loopCount
+                )
+            }
+            ToolExecutionResult.FileOutput(
+                files = listOf(GeneratedFile(outFile.absolutePath, outFile.name, "image/gif", outFile.length())),
+                stats = listOf(
+                    StatItem("Frames", encodeFrames.size.toString()),
+                    StatItem("Size", "${frames.first().width}×${frames.first().height}"),
+                    StatItem("Loop", loopMode)
+                ),
+                message = "Created ${encodeFrames.size}-frame animated GIF (${outFile.name})"
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            outFile?.delete()
+            throw e
+        } catch (e: Exception) {
+            outFile?.delete()
+            ToolExecutionResult.Error("Image to GIF failed: ${e.message}")
+        } finally {
+            frames.forEach { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    private fun containOnCanvas(src: Bitmap, targetW: Int, targetH: Int, bgColor: Int): Bitmap {
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(bgColor)
+        val scale = min(targetW.toFloat() / max(src.width, 1), targetH.toFloat() / max(src.height, 1))
+        val drawW = (src.width * scale).roundToInt().coerceAtLeast(1)
+        val drawH = (src.height * scale).roundToInt().coerceAtLeast(1)
+        val left = (targetW - drawW) / 2
+        val top = (targetH - drawH) / 2
+        canvas.drawBitmap(
+            src,
+            Rect(0, 0, src.width, src.height),
+            Rect(left, top, left + drawW, top + drawH),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        return out
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class ImageExtraToolsBindModule {
@@ -570,6 +692,7 @@ abstract class ImageExtraToolsBindModule {
     @Binds @IntoMap @StringKey("image_app_icon_gen") abstract fun b29(t: AppIconGeneratorTool): ZeltonTool
     @Binds @IntoMap @StringKey("image_social_resizer") abstract fun b30(t: SocialMediaResizerTool): ZeltonTool
     @Binds @IntoMap @StringKey("image_certificate_gen") abstract fun b31(t: CertificateGeneratorTool): ZeltonTool
+    @Binds @IntoMap @StringKey("image_to_gif") abstract fun b32(t: ImageToGifTool): ZeltonTool
 }
 
 @Module
@@ -585,4 +708,5 @@ object ImageExtraDescriptorsModule {
     @Provides @IntoSet fun d29(): ToolDefinition = ImageDescriptors.appIconGen
     @Provides @IntoSet fun d30(): ToolDefinition = ImageDescriptors.socialResizer
     @Provides @IntoSet fun d31(): ToolDefinition = ImageDescriptors.certificateGen
+    @Provides @IntoSet fun d32(): ToolDefinition = ImageDescriptors.imageToGif
 }

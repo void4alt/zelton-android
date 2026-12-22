@@ -36,57 +36,6 @@ import java.nio.ByteBuffer
 import java.util.Locale
 import javax.inject.Inject
 
-class VideoToGifConverterTool @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val saf: SafFileHelper
-) : ZeltonTool {
-    override val definition = VideoDescriptors.videoGifPro
-    override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
-        val uri = request.inputUris.firstOrNull() ?: return ToolExecutionResult.Error("Select a video file")
-        val targetW = request.optionString("widthPx", "360 px").substringBefore(' ').toIntOrNull()?.coerceIn(160, 640) ?: 360
-        val startSec = request.optionString("startSec", "0").trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-        val durationSec = request.optionInt("durationSec", 3).coerceIn(1, 8)
-        val fps = request.optionInt("fps", 10).coerceIn(2, 15)
-
-        val mmr = MediaMetadataRetriever()
-        val frames = mutableListOf<Bitmap>()
-        var out: File? = null
-        return try {
-            mmr.setDataSource(context, Uri.parse(uri))
-            val totalFrames = (durationSec * fps).coerceAtMost(60)
-            val stepUs = 1_000_000L / fps
-            val startUs = (startSec * 1_000_000.0).toLong()
-            for (i in 0 until totalFrames) {
-                onProgress((i + 1f) / totalFrames, "Encoding frame ${i + 1}/$totalFrames…")
-                val raw = mmr.getFrameAtTime(startUs + i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
-                if (raw.width <= 0 || raw.height <= 0) {
-                    raw.recycle(); continue
-                }
-                val targetH = ((targetW.toDouble() / raw.width) * raw.height).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
-                if (scaled !== raw) raw.recycle()
-                frames.add(scaled)
-            }
-            if (frames.isEmpty()) return ToolExecutionResult.Error("No video frames could be decoded")
-            out = saf.createOutputFile("video_converted_${targetW}w.gif")
-            out.outputStream().use { GifCodec.encodeAnimatedGif(frames, 100 / fps, it) }
-            ToolExecutionResult.FileOutput(
-                files = listOf(GeneratedFile(out.absolutePath, out.name, "image/gif", out.length())),
-                stats = listOf(StatItem("Frames", frames.size.toString()), StatItem("Width", "${targetW}px")),
-                message = "Converted clip to ${frames.size}-frame GIF"
-            )
-        } catch (ce: CancellationException) {
-            out?.delete(); throw ce
-        } catch (e: Exception) {
-            out?.delete()
-            ToolExecutionResult.Error("Video to GIF failed: ${e.message}")
-        } finally {
-            frames.forEach { if (!it.isRecycled) it.recycle() }
-            runCatching { mmr.release() }
-        }
-    }
-}
-
 class VideoSubtitleExtractorTool @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ZeltonTool {
@@ -251,7 +200,6 @@ class VideoAspectRatioTool @Inject constructor(
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class VideoExtraToolsBindModule {
-    @Binds @IntoMap @StringKey("video_gif_pro") abstract fun b8(t: VideoToGifConverterTool): ZeltonTool
     @Binds @IntoMap @StringKey("video_subtitle_extractor") abstract fun b9(t: VideoSubtitleExtractorTool): ZeltonTool
     @Binds @IntoMap @StringKey("video_frame_capture") abstract fun b10(t: VideoFrameCaptureTool): ZeltonTool
     @Binds @IntoMap @StringKey("video_aspect_ratio") abstract fun b11(t: VideoAspectRatioTool): ZeltonTool
@@ -260,7 +208,6 @@ abstract class VideoExtraToolsBindModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object VideoExtraDescriptorsModule {
-    @Provides @IntoSet fun d8(): ToolDefinition = VideoDescriptors.videoGifPro
     @Provides @IntoSet fun d9(): ToolDefinition = VideoDescriptors.subtitleExtractor
     @Provides @IntoSet fun d10(): ToolDefinition = VideoDescriptors.frameCapture
     @Provides @IntoSet fun d11(): ToolDefinition = VideoDescriptors.aspectRatio

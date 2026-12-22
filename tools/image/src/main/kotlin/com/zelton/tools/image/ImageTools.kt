@@ -8,8 +8,12 @@ import android.graphics.ColorMatrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.exifinterface.media.ExifInterface
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.media.CaptionBoxRenderer
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
@@ -103,6 +107,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 15,
+        specialUiKey = "image_crop_studio",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SelectOption("ratio", "Aspect Preset", listOf("1:1 Square", "4:3", "16:9", "Center Inset"), "1:1 Square"),
@@ -152,6 +157,7 @@ object ImageDescriptors {
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
         popularRank = 22,
+        specialUiKey = "image_filters_studio",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.SliderOption("brightness", "Brightness", -100f, 100f, 5f, 0f),
@@ -196,6 +202,7 @@ object ImageDescriptors {
         inputType = ToolInputType.MULTI_IMAGE,
         outputType = ToolOutputType.MULTI_IMAGE,
         popularRank = 28,
+        specialUiKey = "image_watermark_studio",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
             ToolOption.TextOption("text", "Watermark Text", "© Zelton", "© Zelton"),
@@ -303,18 +310,53 @@ object ImageDescriptors {
     val meme = ToolDefinition(
         id = "image_meme",
         name = "Meme Generator",
-        shortDescription = "Add classic outlined top and bottom captions to images",
+        shortDescription = "Add White/Dark caption boxes or classic outlined meme text to images",
         category = ToolCategory.IMAGE,
-        tags = listOf("image", "meme", "caption", "text"),
+        tags = listOf("image", "meme", "caption", "text", "white box"),
         inputType = ToolInputType.IMAGE,
         outputType = ToolOutputType.IMAGE,
-        popularRank = 36,
+        popularRank = 12,
+        specialUiKey = "image_meme_studio",
         supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
         options = listOf(
-            ToolOption.TextOption("topText", "Top Text", "WHEN THE BUILD PASSES", "WHEN THE BUILD PASSES"),
-            ToolOption.TextOption("bottomText", "Bottom Text", "FIRST TRY", "FIRST TRY")
+            ToolOption.SelectOption("styleMode", "Meme Style", listOf("White Caption Box", "Classic Meme"), "White Caption Box"),
+            ToolOption.SelectOption("boxPosition", "Caption Position", listOf("Top", "Bottom"), "Top"),
+            ToolOption.SelectOption("boxTheme", "Caption Theme", listOf("White", "Dark"), "White"),
+            ToolOption.SelectOption("boxFontSize", "Font Size", listOf("Small", "Medium", "Large"), "Medium"),
+            ToolOption.SelectOption("boxAlign", "Alignment", listOf("Center", "Left"), "Center"),
+            ToolOption.TextOption("topText", "Top / Box Caption", "WHEN THE BUILD PASSES", "WHEN THE BUILD PASSES"),
+            ToolOption.TextOption("bottomText", "Bottom Text (Classic / Optional)", "", "")
         ),
         actionLabel = "Create Meme"
+    )
+
+    val imageToGif = ToolDefinition(
+        id = "image_to_gif",
+        name = "Image to GIF",
+        shortDescription = "Combine 2–50 images into an animated GIF with fit modes, boomerang & caption box",
+        category = ToolCategory.IMAGE,
+        tags = listOf("image", "gif", "slideshow", "animate", "boomerang", "meme"),
+        inputType = ToolInputType.MULTI_IMAGE,
+        outputType = ToolOutputType.IMAGE,
+        popularRank = 7,
+        addedOrder = 201,
+        specialUiKey = "image_to_gif_studio",
+        supportedExtensions = listOf("jpg", "jpeg", "png", "webp"),
+        options = listOf(
+            ToolOption.SliderOption("fps", "FPS", 1f, 20f, 1f, 4f, " fps"),
+            ToolOption.TextOption("delayMs", "Frame Delay (ms, optional)", "250", ""),
+            ToolOption.SelectOption("fitMode", "Aspect Fit", listOf("Contain White", "Contain Black", "Center Crop", "Match First"), "Contain White"),
+            ToolOption.SelectOption("widthPx", "GIF Width", listOf("240 px", "360 px", "480 px", "640 px"), "480 px"),
+            ToolOption.SelectOption("loopMode", "Loop Mode", listOf("Infinite", "Play Once", "Boomerang"), "Infinite"),
+            ToolOption.ToggleOption("dither", "Floyd-Steinberg Dithering", true),
+            ToolOption.ToggleOption("captionEnabled", "Add Caption Box", false),
+            ToolOption.TextOption("captionText", "Caption Text", "", ""),
+            ToolOption.SelectOption("captionPosition", "Caption Position", listOf("Top", "Bottom"), "Top"),
+            ToolOption.SelectOption("captionTheme", "Caption Theme", listOf("White", "Dark"), "White"),
+            ToolOption.SelectOption("captionSize", "Caption Size", listOf("Small", "Medium", "Large"), "Medium"),
+            ToolOption.SelectOption("captionAlign", "Caption Alignment", listOf("Center", "Left"), "Center")
+        ),
+        actionLabel = "Create GIF"
     )
 
     val stitch = ToolDefinition(
@@ -564,7 +606,7 @@ object ImageDescriptors {
     val all = listOf(
         compress, convert, resize, crop, rotate, flip, filters, grayscale, sepia,
         watermark, metadata, colorExtract, palette, pixelate, blur, sharpen,
-        meme, stitch, contactSheet, imageToPdf, bgRemove,
+        meme, imageToGif, stitch, contactSheet, imageToPdf, bgRemove,
         handwritingPreview, signatureCreator, idPhoto, passportPhoto, dpiCalc,
         aspectRatio, faviconGen, appIconGen, socialResizer, certificateGen
     )
@@ -1081,38 +1123,91 @@ class MemeGeneratorTool @Inject constructor(private val saf: SafFileHelper) : Ze
     override val definition = ImageDescriptors.meme
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult = runImageTool {
         val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
+        val styleMode = request.optionString("styleMode", "White Caption Box")
+        val boxPosition = request.optionString("boxPosition", "Top")
+        val boxTheme = request.optionString("boxTheme", "White")
+        val boxFontSize = request.optionString("boxFontSize", "Medium")
+        val boxAlign = request.optionString("boxAlign", "Center")
+        val topRaw = request.optionString("topText", "").trim()
+        val bottomRaw = request.optionString("bottomText", "").trim()
+
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
-        var outBmp: Bitmap? = null
+        var current: Bitmap = bmp
         try {
-            outBmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
-                ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for meme generation")
-            val canvas = Canvas(outBmp)
-            val textSize = (outBmp.width * 0.08f).coerceAtLeast(32f)
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                this.textSize = textSize
-                typeface = Typeface.DEFAULT_BOLD
-                textAlign = Paint.Align.CENTER
+            if (styleMode.contains("Classic", ignoreCase = true)) {
+                val mutable = bmp.copy(Bitmap.Config.ARGB_8888, true)
+                    ?: return@runImageTool ToolExecutionResult.Error("Unable to copy image for meme generation")
+                current = mutable
+                val canvas = Canvas(mutable)
+                val textSize = (mutable.width * 0.08f).coerceAtLeast(28f)
+                val maxW = (mutable.width * 0.92f).roundToInt().coerceAtLeast(16)
+                val fill = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    this.textSize = textSize
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                val stroke = TextPaint(fill).apply {
+                    color = Color.BLACK
+                    style = Paint.Style.STROKE
+                    strokeWidth = textSize * 0.14f
+                }
+                val top = topRaw.uppercase(Locale.ROOT)
+                val bottom = bottomRaw.uppercase(Locale.ROOT)
+                if (top.isNotEmpty()) {
+                    val strokeLayout = StaticLayout.Builder.obtain(top, 0, top.length, stroke, maxW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+                    val fillLayout = StaticLayout.Builder.obtain(top, 0, top.length, fill, maxW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+                    canvas.save()
+                    canvas.translate(mutable.width * 0.04f, textSize * 0.35f)
+                    strokeLayout.draw(canvas)
+                    fillLayout.draw(canvas)
+                    canvas.restore()
+                }
+                if (bottom.isNotEmpty()) {
+                    val strokeLayout = StaticLayout.Builder.obtain(bottom, 0, bottom.length, stroke, maxW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+                    val fillLayout = StaticLayout.Builder.obtain(bottom, 0, bottom.length, fill, maxW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+                    val y = (mutable.height - fillLayout.height - textSize * 0.35f).coerceAtLeast(0f)
+                    canvas.save()
+                    canvas.translate(mutable.width * 0.04f, y)
+                    strokeLayout.draw(canvas)
+                    fillLayout.draw(canvas)
+                    canvas.restore()
+                }
+            } else {
+                val primary = topRaw.ifEmpty { bottomRaw }
+                if (primary.isNotEmpty()) {
+                    val stamped = CaptionBoxRenderer.applyCaptionBar(
+                        bitmap = current,
+                        text = primary,
+                        position = boxPosition,
+                        theme = boxTheme,
+                        fontSize = boxFontSize,
+                        align = boxAlign
+                    )
+                    if (stamped !== current && current !== bmp && !current.isRecycled) current.recycle()
+                    current = stamped
+                }
+                if (topRaw.isNotEmpty() && bottomRaw.isNotEmpty() && bottomRaw != topRaw) {
+                    val opposite = if (boxPosition.equals("Bottom", ignoreCase = true)) "Top" else "Bottom"
+                    val stamped2 = CaptionBoxRenderer.applyCaptionBar(
+                        bitmap = current,
+                        text = bottomRaw,
+                        position = opposite,
+                        theme = boxTheme,
+                        fontSize = boxFontSize,
+                        align = boxAlign
+                    )
+                    if (stamped2 !== current && current !== bmp && !current.isRecycled) current.recycle()
+                    current = stamped2
+                }
             }
-            val stroke = Paint(fill).apply {
-                color = Color.BLACK
-                style = Paint.Style.STROKE
-                strokeWidth = textSize * 0.14f
-            }
-            val top = request.optionString("topText", "").uppercase(Locale.ROOT)
-            val bottom = request.optionString("bottomText", "").uppercase(Locale.ROOT)
-            if (top.isNotBlank()) {
-                canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, stroke)
-                canvas.drawText(top, outBmp.width / 2f, textSize * 1.2f, fill)
-            }
-            if (bottom.isNotBlank()) {
-                canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, stroke)
-                canvas.drawText(bottom, outBmp.width / 2f, outBmp.height - textSize * 0.45f, fill)
-            }
-            val out = ImageEngine.saveBitmap(saf, outBmp, "meme", "JPEG", 92)
+            val out = ImageEngine.saveBitmap(saf, current, "meme", "JPEG", 92)
             ToolExecutionResult.FileOutput(listOf(out), message = "Meme created")
         } finally {
-            if (outBmp != null && !outBmp.isRecycled) outBmp.recycle()
+            if (current !== bmp && !current.isRecycled) current.recycle()
             if (!bmp.isRecycled) bmp.recycle()
         }
     }

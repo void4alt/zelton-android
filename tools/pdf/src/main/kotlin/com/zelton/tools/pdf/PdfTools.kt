@@ -92,6 +92,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 11,
+        specialUiKey = "pdf_workbench",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.SelectOption("mode", "Split Mode", listOf("Extract Range", "Every Page Separately"), "Extract Range"),
@@ -201,6 +202,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 30,
+        specialUiKey = "pdf_workbench",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("order", "New Page Order (e.g. 3,1,2 or 'reverse')", "reverse", "reverse")
@@ -217,6 +219,7 @@ object PdfDescriptors {
         inputType = ToolInputType.PDF,
         outputType = ToolOutputType.PDF,
         popularRank = 31,
+        specialUiKey = "pdf_workbench",
         supportedExtensions = listOf("pdf"),
         options = listOf(
             ToolOption.TextOption("pages", "Pages to Delete (e.g. 2,4-5)", "1", "1")

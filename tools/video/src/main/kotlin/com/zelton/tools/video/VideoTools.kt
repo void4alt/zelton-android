@@ -18,6 +18,8 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.media.CaptionBoxRenderer
+import com.zelton.core.media.GifCodec as CoreGifCodec
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
@@ -72,6 +74,7 @@ object VideoDescriptors {
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.VIDEO,
         popularRank = 21,
+        specialUiKey = "media_trim_studio",
         supportedExtensions = listOf("mp4", "mov", "mkv", "webm"),
         options = listOf(
             ToolOption.TextOption("startSec", "Start (seconds)", "0", "0"),
@@ -127,18 +130,30 @@ object VideoDescriptors {
 
     val videoToGif = ToolDefinition(
         id = "video_to_gif",
-        name = "GIF Creator",
-        shortDescription = "Create an animated GIF from a video clip or multiple images",
+        name = "Video to GIF",
+        shortDescription = "Convert video clips to high-FPS animated GIFs with speed, boomerang & caption box",
         category = ToolCategory.VIDEO,
-        tags = listOf("gif", "video", "animated"),
+        tags = listOf("gif", "video", "animated", "boomerang", "caption", "meme"),
         inputType = ToolInputType.VIDEO,
         outputType = ToolOutputType.IMAGE,
-        popularRank = 20,
+        popularRank = 17,
+        specialUiKey = "video_to_gif_studio",
         supportedExtensions = listOf("mp4", "mov", "webm"),
         options = listOf(
             ToolOption.TextOption("startSec", "Start (sec)", "0", "0"),
-            ToolOption.SliderOption("durationSec", "Duration (sec)", 1f, 8f, 1f, 3f, " s"),
-            ToolOption.SliderOption("fps", "FPS", 4f, 12f, 1f, 8f, " fps")
+            ToolOption.TextOption("endSec", "End (sec, optional)", "3", ""),
+            ToolOption.SliderOption("durationSec", "Duration (sec, if End blank)", 1f, 10f, 1f, 3f, " s"),
+            ToolOption.SelectOption("speed", "Speed", listOf("0.5x", "1x", "1.5x", "2x"), "1x"),
+            ToolOption.SliderOption("fps", "FPS", 4f, 15f, 1f, 10f, " fps"),
+            ToolOption.SelectOption("widthPx", "GIF Width", listOf("240 px", "360 px", "480 px", "640 px"), "360 px"),
+            ToolOption.SelectOption("loopMode", "Loop Mode", listOf("Infinite", "Play Once", "Boomerang"), "Infinite"),
+            ToolOption.ToggleOption("dither", "Floyd-Steinberg Dithering", true),
+            ToolOption.ToggleOption("captionEnabled", "Add Caption Box", false),
+            ToolOption.TextOption("captionText", "Caption Text", "When the build passes", ""),
+            ToolOption.SelectOption("captionPosition", "Caption Position", listOf("Top", "Bottom"), "Top"),
+            ToolOption.SelectOption("captionTheme", "Caption Theme", listOf("White", "Dark"), "White"),
+            ToolOption.SelectOption("captionSize", "Caption Size", listOf("Small", "Medium", "Large"), "Medium"),
+            ToolOption.SelectOption("captionAlign", "Caption Alignment", listOf("Center", "Left"), "Center")
         ),
         actionLabel = "Create GIF"
     )
@@ -154,26 +169,6 @@ object VideoDescriptors {
         popularRank = 35,
         supportedExtensions = listOf("gif"),
         actionLabel = "Extract GIF Frames"
-    )
-
-    val videoGifPro = ToolDefinition(
-        id = "video_gif_pro",
-        name = "Video to GIF Converter",
-        shortDescription = "Convert video segments to custom-width, high-FPS animated GIFs",
-        category = ToolCategory.VIDEO,
-        tags = listOf("video", "gif", "convert", "fps", "clip"),
-        inputType = ToolInputType.VIDEO,
-        outputType = ToolOutputType.IMAGE,
-        popularRank = 18,
-        addedOrder = 181,
-        supportedExtensions = listOf("mp4", "mov", "webm"),
-        options = listOf(
-            ToolOption.SelectOption("widthPx", "GIF Width", listOf("240 px", "360 px", "480 px"), "360 px"),
-            ToolOption.TextOption("startSec", "Start Time (sec)", "0", "0"),
-            ToolOption.SliderOption("durationSec", "Clip Duration", 1f, 8f, 1f, 3f, " s"),
-            ToolOption.SliderOption("fps", "Frame Rate", 4f, 15f, 1f, 10f, " fps")
-        ),
-        actionLabel = "Convert Video to GIF"
     )
 
     val subtitleExtractor = ToolDefinition(
@@ -230,7 +225,7 @@ object VideoDescriptors {
 
     val all = listOf(
         compress, trim, convert, metadata, thumbnail, videoToGif, gifFrames,
-        videoGifPro, subtitleExtractor, frameCapture, aspectRatio
+        subtitleExtractor, frameCapture, aspectRatio
     )
 }
 
@@ -498,38 +493,101 @@ class VideoToGifTool @Inject constructor(
         if (!startUsD.isFinite() || startUsD > Long.MAX_VALUE.toDouble()) {
             return ToolExecutionResult.Error("Start time is out of supported bounds")
         }
-        val durationSec = request.optionInt("durationSec", 3).coerceIn(1, 8)
-        val fps = request.optionInt("fps", 8).coerceIn(2, 15)
+        val endRaw = request.optionString("endSec", "").trim()
+        val clipDurationSec = if (endRaw.isNotEmpty()) {
+            val endSec = endRaw.toDoubleOrNull()?.takeIf { it.isFinite() && it > startSec }
+                ?: return ToolExecutionResult.Error("End time must be greater than start time")
+            (endSec - startSec).coerceIn(0.2, 20.0)
+        } else {
+            request.optionInt("durationSec", 3).coerceIn(1, 12).toDouble()
+        }
+        val speedFactor = when (request.optionString("speed", "1x").trim()) {
+            "0.5x" -> 0.5
+            "1.5x" -> 1.5
+            "2x" -> 2.0
+            else -> 1.0
+        }
+        val fps = request.optionInt("fps", 10).coerceIn(2, 15)
+        val targetW = request.optionString("widthPx", "360 px").substringBefore(' ').toIntOrNull()?.coerceIn(160, 640) ?: 360
+        val loopMode = request.optionString("loopMode", "Infinite")
+        val dither = request.optionBoolean("dither", true)
+        val captionEnabled = request.optionBoolean("captionEnabled", false)
+        val captionText = request.optionString("captionText", "").trim()
+        val captionPosition = request.optionString("captionPosition", "Top")
+        val captionTheme = request.optionString("captionTheme", "White")
+        val captionSize = request.optionString("captionSize", "Medium")
+        val captionAlign = request.optionString("captionAlign", "Center")
+
+        val outputDurationSec = (clipDurationSec / speedFactor).coerceIn(0.2, 20.0)
+        val totalFrames = (outputDurationSec * fps).toInt().coerceIn(2, 72)
+
         val mmr = MediaMetadataRetriever()
         val frames = mutableListOf<Bitmap>()
         var out: File? = null
         return try {
+            val baseName = runCatching { saf.inspectUri(uri).displayName }.getOrDefault("video")
+                .substringBeforeLast('.')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "video" }
+
             mmr.setDataSource(context, Uri.parse(uri))
-            val totalFrames = (durationSec * fps).coerceAtMost(48)
-            val stepUs = 1_000_000L / fps
+            val clipDurationUs = (clipDurationSec * 1_000_000.0).toLong()
             val startUs = startUsD.toLong()
             for (i in 0 until totalFrames) {
                 onProgress((i + 1f) / totalFrames, "Sampling frame ${i + 1}/$totalFrames…")
-                val raw = mmr.getFrameAtTime(startUs + i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                val sampleUs = startUs + ((i.toDouble() / totalFrames) * clipDurationUs).toLong()
+                val raw = mmr.getFrameAtTime(sampleUs, MediaMetadataRetriever.OPTION_CLOSEST)
                 if (raw != null) {
                     if (raw.width <= 0 || raw.height <= 0) {
                         raw.recycle()
                         continue
                     }
-                    val targetW = 360
                     val targetH = ((targetW.toDouble() / raw.width) * raw.height).toInt().coerceAtLeast(1)
                     val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
                     if (scaled !== raw) raw.recycle()
-                    frames.add(scaled)
+                    val finalFrame = if (captionEnabled && captionText.isNotEmpty()) {
+                        val captioned = CaptionBoxRenderer.applyCaptionBar(
+                            bitmap = scaled,
+                            text = captionText,
+                            position = captionPosition,
+                            theme = captionTheme,
+                            fontSize = captionSize,
+                            align = captionAlign
+                        )
+                        if (captioned !== scaled) scaled.recycle()
+                        captioned
+                    } else {
+                        scaled
+                    }
+                    frames.add(finalFrame)
                 }
             }
             if (frames.isEmpty()) return ToolExecutionResult.Error("No frames decoded from video")
-            out = saf.createOutputFile("animated.gif")
-            out.outputStream().use { GifCodec.encodeAnimatedGif(frames, 100 / fps, it) }
+
+            val encodeFrames = if (loopMode.equals("Boomerang", ignoreCase = true)) {
+                CoreGifCodec.buildBoomerangFrames(frames)
+            } else {
+                frames
+            }
+            val loopCount = if (loopMode.equals("Play Once", ignoreCase = true)) 1 else 0
+            out = saf.createOutputFile("${baseName}_gif.gif")
+            out.outputStream().use {
+                CoreGifCodec.encodeAnimatedGif(
+                    frames = encodeFrames,
+                    delayCentiseconds = (100 / fps).coerceIn(2, 500),
+                    out = it,
+                    dither = dither,
+                    loopCount = loopCount
+                )
+            }
             ToolExecutionResult.FileOutput(
                 files = listOf(GeneratedFile(out.absolutePath, out.name, "image/gif", out.length())),
-                stats = listOf(StatItem("Frames", frames.size.toString())),
-                message = "Created animated GIF"
+                stats = listOf(
+                    StatItem("Frames", encodeFrames.size.toString()),
+                    StatItem("Width", "${targetW}px"),
+                    StatItem("Loop", loopMode)
+                ),
+                message = "Created ${encodeFrames.size}-frame GIF (${out.name})"
             )
         } catch (ce: CancellationException) {
             out?.delete()

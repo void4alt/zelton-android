@@ -71,6 +71,7 @@ object AudioDescriptors {
         inputType = ToolInputType.AUDIO,
         outputType = ToolOutputType.AUDIO,
         popularRank = 23,
+        specialUiKey = "media_trim_studio",
         supportedExtensions = listOf("mp3", "m4a", "aac", "wav", "ogg"),
         options = listOf(
             ToolOption.TextOption("startSec", "Start Time (seconds)", "0", "0"),
