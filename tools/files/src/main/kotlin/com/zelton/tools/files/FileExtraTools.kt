@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.rust.ZeltonNativeBridge
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolDefinition
 import com.zelton.domain.model.ToolExecutionRequest
@@ -41,19 +42,31 @@ class Sha256FileVerifierTool @Inject constructor(private val saf: SafFileHelper)
         val algo = request.optionString("algorithm", "SHA-256")
         val expected = request.optionString("expectedHash", "").trim().lowercase(Locale.ROOT).replace(" ", "")
         val meta = saf.inspectUri(uri)
-        val digest = MessageDigest.getInstance(algo)
         var bytesCount = 0L
-        val stream = saf.openInputStream(uri) ?: return ToolExecutionResult.Error("Cannot open selected file")
-        stream.use { s ->
-            val buf = ByteArray(16 * 1024)
-            while (true) {
-                val r = s.read(buf)
-                if (r <= 0) break
-                digest.update(buf, 0, r)
-                bytesCount += r
+        val maxNativeBytes = 16L * 1024L * 1024L
+        var actual: String? = null
+        if (ZeltonNativeBridge.isLoaded && meta.sizeBytes in 0L..maxNativeBytes) {
+            val bytes = saf.readBytes(uri, maxBytes = maxNativeBytes)
+            val nativeDigest = ZeltonNativeBridge.computeDigests(bytes, algo)
+            if (nativeDigest != null && !nativeDigest.startsWith("Unsupported")) {
+                bytesCount = bytes.size.toLong()
+                actual = nativeDigest.lowercase(Locale.ROOT)
             }
         }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual == null) {
+            val digest = MessageDigest.getInstance(algo)
+            val stream = saf.openInputStream(uri) ?: return ToolExecutionResult.Error("Cannot open selected file")
+            stream.use { s ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val r = s.read(buf)
+                    if (r <= 0) break
+                    digest.update(buf, 0, r)
+                    bytesCount += r
+                }
+            }
+            actual = digest.digest().joinToString("") { "%02x".format(it) }
+        }
         val status = when {
             expected.isEmpty() -> "Computed ($algo). Paste an official trusted hash in Options to verify authenticity."
             MessageDigest.isEqual(actual.toByteArray(), expected.toByteArray()) -> "MATCH — File digest matches the provided expected $algo hash."

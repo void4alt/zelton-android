@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.rust.ZeltonNativeBridge
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolDefinition
@@ -180,6 +181,18 @@ class DuplicateDataFinderTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.duplicateFinder
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         if (request.textInput.isBlank()) return ToolExecutionResult.Error("Enter CSV data")
+        if (ZeltonNativeBridge.isLoaded) {
+            val nativeStats = ZeltonNativeBridge.columnStats(request.textInput, ',')
+            if (nativeStats != null && !nativeStats.startsWith("Empty dataset")) {
+                val headerMatch = Regex("""Rows:\s*(\d+)\s*\|\s*Columns:\s*(\d+)""").find(nativeStats)
+                val rowCount = headerMatch?.groupValues?.getOrNull(1) ?: "0"
+                val colCount = headerMatch?.groupValues?.getOrNull(2) ?: "0"
+                return ToolExecutionResult.TextOutput(
+                    nativeStats,
+                    stats = listOf(StatItem("Columns", colCount), StatItem("Rows", rowCount))
+                )
+            }
+        }
         val rows = CsvCodec.parse(request.textInput, ',')
         if (rows.size < 2) return ToolExecutionResult.Error("Provide header and at least one data row")
         val header = rows.first()
@@ -303,6 +316,18 @@ class ColumnStatisticsTool @Inject constructor() : ZeltonTool {
     override val definition = DataDescriptors.columnStats
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
         if (request.textInput.isBlank()) return ToolExecutionResult.Error("Enter CSV data")
+        if (ZeltonNativeBridge.isLoaded) {
+            val nativeStats = ZeltonNativeBridge.columnStats(request.textInput, ',')
+            if (nativeStats != null && !nativeStats.startsWith("Empty dataset")) {
+                val headerMatch = Regex("""Rows:\s*(\d+)\s*\|\s*Columns:\s*(\d+)""").find(nativeStats)
+                val rowCount = headerMatch?.groupValues?.getOrNull(1) ?: "0"
+                val colCount = headerMatch?.groupValues?.getOrNull(2) ?: "0"
+                return ToolExecutionResult.TextOutput(
+                    nativeStats,
+                    stats = listOf(StatItem("Columns", colCount), StatItem("Rows", rowCount))
+                )
+            }
+        }
         val rows = CsvCodec.parse(request.textInput, ',')
         if (rows.size < 2) return ToolExecutionResult.Error("CSV must contain header and data rows")
         val header = rows.first()

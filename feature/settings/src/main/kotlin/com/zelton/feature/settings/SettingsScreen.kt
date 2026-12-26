@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.rust.ZeltonNativeBridge
 import com.zelton.designsystem.color.DeepEspresso
 import com.zelton.designsystem.color.HoneyBrush
 import com.zelton.designsystem.components.LocalStatusBadge
@@ -392,6 +393,28 @@ fun SettingsScreen(
                                     color = colors.textSecondary
                                 )
                             }
+                        }
+                        Spacer(Modifier.height(ZeltonSpacing.md))
+                        HorizontalDivider(
+                            thickness = ZeltonSpacing.borderWidth,
+                            color = colors.borderSubtle
+                        )
+                        Spacer(Modifier.height(ZeltonSpacing.sm))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Native Compute Engine",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = ZeltonNativeBridge.engineLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryAccent
+                            )
                         }
                         Spacer(Modifier.height(ZeltonSpacing.sm))
                         ZeltonTextButton(

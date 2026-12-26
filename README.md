@@ -91,13 +91,14 @@ zelton-android/
 ├── designsystem/     # Pixel Honey theme, BeeMascot sprites, PixelGarden, shared UI kit
 ├── navigation/       # Bottom bar + adaptive NavHost across Home/Explore/Library/Settings/Hubs/Tool
 ├── feature/          # home (+ StudentHub/DevCenter/QuickSearch), explore, tool (OutputFileViewerDialog + Studios), library, settings
+├── rust/             # zelton_native Rust JNI crate (quantization/dithering, pixel filters, digests, diff, stats)
 └── tools/            # 12 isolated feature engines (image, pdf, documents, developer, student, text, data, audio, video, gps, utilities, files)
 ```
 
 - **UI:** Kotlin 2.0, Jetpack Compose, Material 3, Adaptive Window Layouts (`Android 8.0+ / API 26` min, `API 35` target)
 - **DI & Concurrency:** Dagger Hilt (`@IntoMap Provider<ZeltonTool>`), Coroutines, StateFlow, WorkManager (`HiltWorkerFactory`)
 - **Storage & I/O:** Room (v2), DataStore, Android Storage Access Framework (`OpenDocument`, `CreateDocument`, `OpenDocumentTree` + `DocumentsContract`), `FileProvider` Sharesheet
-- **Engines:** PdfBox-Android, Media3 Transformer, `MediaCodec`/`MediaExtractor`/`MediaMuxer`, `AudioRecord`, `PdfRenderer`, ZXing Core, CameraX, `ExifInterface`, Android `SQLiteDatabase`, Sandboxed `WebView`, `PythonSubsetVm`, OOXML DOCX/XLSX codecs, `GifCodec` & `CaptionBoxRenderer`, Coil (`coil-gif`), OkHttp
+- **Engines:** Hybrid Kotlin + Rust JNI (`rust/zelton_native` built with NDK `27.2.12479018`, exposed via `:core` `ZeltonNativeBridge` with pure-Kotlin JVM fallback for unit tests), PdfBox-Android, Media3 Transformer, `MediaCodec`/`MediaExtractor`/`MediaMuxer`, `AudioRecord`, `PdfRenderer`, ZXing Core, CameraX, `ExifInterface`, Android `SQLiteDatabase`, Sandboxed `WebView`, `PythonSubsetVm`, OOXML DOCX/XLSX codecs, `GifCodec` & `CaptionBoxRenderer`, Coil (`coil-gif`), OkHttp
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), and [docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md) for deeper technical notes.
 
@@ -123,11 +124,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN_SYSTEM.md](docs/D
 3. Transfer or open it on your Android 8.0+ phone and confirm installation.
 
 ### Option B — Build from Source
-Requirements: **JDK 17**, **Android SDK Platform 35**, and **Build Tools 35.0.0**.
+Requirements: **JDK 17**, **Android SDK Platform 35**, **Build Tools 35.0.0**, **Android NDK 27.2.12479018**, and **Rust** (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` targets).
 
 ```bash
 git clone https://github.com/void4alt/zelton-android.git
 cd zelton-android
+
+# Build native Rust .so libraries into core/src/main/jniLibs/
+./scripts/build_rust_android.sh
 
 # Run all JVM/Robolectric unit tests, Android Lint, and build the debug APK
 ./gradlew :domain:test testDebugUnitTest :app:lintDebug :app:assembleDebug

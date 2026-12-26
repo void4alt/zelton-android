@@ -14,6 +14,7 @@ import android.text.TextPaint
 import androidx.exifinterface.media.ExifInterface
 import com.zelton.core.io.SafFileHelper
 import com.zelton.core.media.CaptionBoxRenderer
+import com.zelton.core.rust.ZeltonNativeBridge
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
@@ -887,8 +888,8 @@ class GrayscaleTool @Inject constructor(private val saf: SafFileHelper) : Zelton
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
         var gray: Bitmap? = null
         try {
-            val cm = ColorMatrix().apply { setSaturation(0f) }
-            gray = ImageEngine.applyColorMatrix(bmp, cm)
+            gray = applyNativePixelFilter(bmp, mode = 0)
+                ?: ImageEngine.applyColorMatrix(bmp, ColorMatrix().apply { setSaturation(0f) })
             val out = ImageEngine.saveBitmap(saf, gray, "grayscale", "JPEG", 92)
             ToolExecutionResult.FileOutput(listOf(out), message = "Converted to grayscale")
         } finally {
@@ -905,7 +906,8 @@ class SepiaTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
         var sepia: Bitmap? = null
         try {
-            sepia = ImageEngine.applyColorMatrix(bmp, ImageEngine.sepiaMatrix())
+            sepia = applyNativePixelFilter(bmp, mode = 1)
+                ?: ImageEngine.applyColorMatrix(bmp, ImageEngine.sepiaMatrix())
             val out = ImageEngine.saveBitmap(saf, sepia, "sepia", "JPEG", 92)
             ToolExecutionResult.FileOutput(listOf(out), message = "Sepia filter applied")
         } finally {
@@ -1037,7 +1039,8 @@ class ColorExtractTool @Inject constructor(private val saf: SafFileHelper) : Zel
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 1024)
         val colors = try {
             val count = request.optionInt("count", 6)
-            ImageEngine.extractDominantColors(bmp, count)
+            extractNativeDominantColors(bmp, count)
+                ?: ImageEngine.extractDominantColors(bmp, count)
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
         }
@@ -1058,7 +1061,8 @@ class PaletteGeneratorTool @Inject constructor(private val saf: SafFileHelper) :
         val uri = request.inputUris.firstOrNull() ?: return@runImageTool ToolExecutionResult.Error("Select an image first")
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 1024)
         val colors = try {
-            ImageEngine.extractDominantColors(bmp, 5)
+            extractNativeDominantColors(bmp, 5)
+                ?: ImageEngine.extractDominantColors(bmp, 5)
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
         }
@@ -1099,7 +1103,9 @@ class PixelateTool @Inject constructor(private val saf: SafFileHelper) : ZeltonT
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri)
         var outBmp: Bitmap? = null
         try {
-            outBmp = ImageEngine.pixelate(bmp, request.optionInt("block", 16))
+            val block = request.optionInt("block", 16).coerceIn(2, 100)
+            outBmp = applyNativePixelFilter(bmp, mode = 2, param = block.toFloat())
+                ?: ImageEngine.pixelate(bmp, block)
             val out = ImageEngine.saveBitmap(saf, outBmp, "pixelated", "PNG", 100)
             ToolExecutionResult.FileOutput(listOf(out), message = "Pixelated image")
         } finally {
@@ -1116,7 +1122,9 @@ class BlurTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTool 
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 2048)
         var outBmp: Bitmap? = null
         try {
-            outBmp = ImageEngine.boxBlur(bmp, request.optionInt("radius", 6))
+            val radius = request.optionInt("radius", 6)
+            outBmp = applyNativePixelFilter(bmp, mode = 3, param = radius.coerceIn(1, 24).toFloat())
+                ?: ImageEngine.boxBlur(bmp, radius)
             val out = ImageEngine.saveBitmap(saf, outBmp, "blurred", "JPEG", 92)
             ToolExecutionResult.FileOutput(listOf(out), message = "Blur applied")
         } finally {
@@ -1134,7 +1142,8 @@ class SharpenTool @Inject constructor(private val saf: SafFileHelper) : ZeltonTo
         val (bmp, _) = ImageEngine.decodeSafely(saf, uri, maxDimension = 2048)
         var outBmp: Bitmap? = null
         try {
-            outBmp = ImageEngine.sharpen(bmp, amount)
+            outBmp = applyNativePixelFilter(bmp, mode = 4, param = amount)
+                ?: ImageEngine.sharpen(bmp, amount)
             val out = ImageEngine.saveBitmap(saf, outBmp, "sharpened", "JPEG", 94)
             ToolExecutionResult.FileOutput(listOf(out), message = "Image sharpened")
         } finally {
@@ -1347,13 +1356,67 @@ class BackgroundRemovalTool @Inject constructor(private val saf: SafFileHelper) 
         try {
             val mode = request.optionString("mode", "Auto Corner")
             val tol = request.optionInt("tolerance", 45)
-            result = ImageEngine.removeSolidBackground(bmp, tol, mode)
+            result = if (mode == "Auto Corner") {
+                applyNativePixelFilter(bmp, mode = 5, param = (tol * kotlin.math.sqrt(3.0)).toFloat())
+                    ?: ImageEngine.removeSolidBackground(bmp, tol, mode)
+            } else {
+                ImageEngine.removeSolidBackground(bmp, tol, mode)
+            }
             val out = ImageEngine.saveBitmap(saf, result, "bg_removed", "PNG", 100)
             ToolExecutionResult.FileOutput(listOf(out), message = "Background removed ($mode)")
         } finally {
             if (result != null && !result.isRecycled) result.recycle()
             if (!bmp.isRecycled) bmp.recycle()
         }
+    }
+}
+
+private fun applyNativePixelFilter(src: Bitmap, mode: Int, param: Float = 0f): Bitmap? {
+    if (!ZeltonNativeBridge.isLoaded) return null
+    val w = src.width
+    val h = src.height
+    if (w <= 0 || h <= 0) return null
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+    val filtered = ZeltonNativeBridge.applyPixelFilter(pixels, w, h, mode, param) ?: return null
+    return Bitmap.createBitmap(filtered, w, h, Bitmap.Config.ARGB_8888)
+}
+
+private fun extractNativeDominantColors(src: Bitmap, count: Int): List<Pair<Int, Float>>? {
+    if (!ZeltonNativeBridge.isLoaded || count <= 0) return null
+    val w = src.width
+    val h = src.height
+    if (w <= 0 || h <= 0) return null
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+    val dominant = ZeltonNativeBridge.extractDominantColors(pixels, count) ?: return null
+    if (dominant.isEmpty()) return null
+    val counts = IntArray(dominant.size)
+    var opaqueTotal = 0
+    for (p in pixels) {
+        if ((p ushr 24) < 128) continue
+        opaqueTotal++
+        val r = (p ushr 16) and 0xFF
+        val g = (p ushr 8) and 0xFF
+        val b = p and 0xFF
+        var bestIdx = 0
+        var bestDist = Int.MAX_VALUE
+        for (i in dominant.indices) {
+            val c = dominant[i]
+            val dr = r - ((c ushr 16) and 0xFF)
+            val dg = g - ((c ushr 8) and 0xFF)
+            val db = b - (c and 0xFF)
+            val dist = dr * dr + dg * dg + db * db
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = i
+            }
+        }
+        counts[bestIdx]++
+    }
+    if (opaqueTotal == 0) return null
+    return dominant.indices.map { i ->
+        dominant[i] to (counts[i] * 100f / opaqueTotal)
     }
 }
 

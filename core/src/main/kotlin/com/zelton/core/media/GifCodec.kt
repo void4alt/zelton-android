@@ -2,6 +2,7 @@ package com.zelton.core.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.zelton.core.rust.ZeltonNativeBridge
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import kotlin.math.roundToInt
@@ -89,9 +90,9 @@ object GifCodec {
             val frame = if (rawFrame.width == w && rawFrame.height == h) rawFrame
             else Bitmap.createScaledBitmap(rawFrame, w, h, true)
 
-            val indices = try {
+            val nativeQuantized = try {
                 frame.getPixels(pixels, 0, w, 0, 0, w, h)
-                if (dither) quantizeFloydSteinberg(pixels, w, h) else quantizeNearest(pixels)
+                ZeltonNativeBridge.quantizeAndDitherFrame(pixels, w, h, 256, dither)
             } finally {
                 if (frame !== rawFrame && !frame.isRecycled) frame.recycle()
             }
@@ -111,9 +112,16 @@ object GifCodec {
             writeShortLE(out, 0)
             writeShortLE(out, w)
             writeShortLE(out, h)
-            out.write(0) // use global color table
 
-            writeLzwData(out, indices, 8)
+            if (nativeQuantized != null && nativeQuantized.size == 768 + w * h) {
+                out.write(0x87) // Local Color Table Flag=1, Size=7 (256 colors)
+                out.write(nativeQuantized, 0, 768)
+                writeLzwData(out, nativeQuantized.copyOfRange(768, nativeQuantized.size), 8)
+            } else {
+                out.write(0) // use global color table
+                val indices = if (dither) quantizeFloydSteinberg(pixels, w, h) else quantizeNearest(pixels)
+                writeLzwData(out, indices, 8)
+            }
         }
 
         out.write(0x3B) // Trailer

@@ -2,7 +2,7 @@
 
 ## 1. Design Goals
 
-- **Local-First Execution**: All file, document, student, media, GPS, and text utilities execute on-device using Kotlin, Android framework APIs, PdfBox-Android, Media3, ZXing, `ExifInterface`, SQLite, `coil-gif` animated decoding, and offline OOXML/Python/GIF89a engines.
+- **Local-First Execution**: All file, document, student, media, GPS, and text utilities execute on-device using a Hybrid Kotlin + Rust JNI Engine (`rust/zelton_native`), Android framework APIs, PdfBox-Android, Media3, ZXing, `ExifInterface`, SQLite, `coil-gif` animated decoding, and offline OOXML/Python/GIF89a engines.
 - **Lazy Engine Loading**: Startup loads only lightweight `ToolDefinition` descriptors into `ToolRegistry`. Heavy processors (`ZeltonTool` implementations) are bound via Hilt `@IntoMap` `Provider<ZeltonTool>` and instantiated strictly when opened or executed.
 - **Clean Multi-Module Boundaries**: Each tool category and each UI screen is isolated in its own Gradle module.
 - **Memory & Storage Safety**: Bitmaps decode with `inSampleSize` bounding, SAF URIs stream via `ContentResolver`, ZIP extraction enforces Zip-Slip/bomb guards, and temporary working files are cleared automatically after execution (configurable in Settings).
@@ -19,7 +19,7 @@
  │    └── :feature:settings (depends on :domain, :core, :designsystem)
  ├── :data (Room + DataStore; depends on :domain, :core)
  ├── :designsystem (Pixel Honey M3 theme, BeeMascot, PixelGarden, icons)
- ├── :core (DispatcherProvider, SafFileHelper, SqlStatementHelper, WavWriter, MathExpressionEvaluator, GifCodec, CaptionBoxRenderer; depends on :domain)
+ ├── :core (DispatcherProvider, SafFileHelper, SqlStatementHelper, WavWriter, MathExpressionEvaluator, GifCodec, CaptionBoxRenderer, ZeltonNativeBridge; depends on :domain)
  ├── :domain (ToolDefinition, ZeltonTool, ToolRegistry, Repository interfaces)
  └── :tools:* (12 isolated engines; each depends on :domain, :core)
       ├── :tools:text
@@ -51,3 +51,9 @@
    - Shared media engine in `:core` (`com.zelton.core.media`): `GifCodec` (GIF89a encoder/decoder with Floyd-Steinberg dithering, configurable `loopCount`, disposal method 2, and `buildBoomerangFrames`) and `CaptionBoxRenderer` (uncropped White/Dark `StaticLayout` caption bar expansion shared across `video_to_gif`, `image_to_gif`, and `image_meme`), avoiding any circular dependency between `:tools:video` and `:tools:image`.
    - `ZeltonApplication` implements `coil.ImageLoaderFactory` with `coil-gif` (`ImageDecoderDecoder.Factory` on API 28+ and `GifDecoder.Factory` on API 26–27) for native animated GIF playback in studios and `OutputFileViewerDialog`.
    - Executes `ZeltonTool.execute` on `Dispatchers.Default`, supports debounced live preview where `supportsLivePreview = true` (and `specialUiKey == null`), surfaces line/column error diagnostics with cursor jump, inspects generated outputs in `OutputFileViewerDialog` (Image/GIF playback with Play/Pause & frame count, `PdfRenderer` multi-page PDF, in-ZIP entry inspection, CSV table/raw, code/text, audio/video, binary SHA-256/hex), and exports via Android SAF (`CreateDocument`), `OpenDocumentTree` new-folder creation (`SafFileHelper.saveFilesToNewFolder`), batch ZIP bundling (`SafFileHelper.createZipArchiveFromGeneratedFiles`), or `FileProvider` Sharesheet (`ACTION_SEND`).
+
+## 4. Hybrid Kotlin + Rust JNI Engine
+
+- **Native Crate (`rust/zelton_native`)**: Implements performance-critical kernels (`nativeVersion`, `nativeQuantizeAndDitherFrame`, `nativeApplyPixelFilter`, `nativeExtractDominantColors`, `nativeComputeDigests`, `nativeLineDiff`, `nativeColumnStats`) compiled into `libzelton_native.so`.
+- **Cross-Compilation (`./scripts/build_rust_android.sh`)**: Uses Android NDK `27.2.12479018` (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`) to output `libzelton_native.so` into `core/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86_64}/` (gitignored, built in CI before Gradle packaging).
+- **JVM Fallback (`com.zelton.core.rust.ZeltonNativeBridge`)**: Loads `zelton_native` on Android devices and transparently falls back to pure-Kotlin implementations when running on host JVM / Robolectric unit tests where Android `.so` binaries are unavailable.

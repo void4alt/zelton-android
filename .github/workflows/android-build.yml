@@ -36,7 +36,15 @@ jobs:
             SDKMGR="$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           fi
           yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+          "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0" "ndk;27.2.12479018"
+
+      - name: Set up Rust & Android Targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Run Rust tests & build Android .so libraries
+        run: cd rust/zelton_native && cargo test && cd ../.. && chmod +x scripts/build_rust_android.sh && ./scripts/build_rust_android.sh
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4

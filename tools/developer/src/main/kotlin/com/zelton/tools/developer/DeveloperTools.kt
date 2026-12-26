@@ -7,6 +7,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.zelton.core.io.SafFileHelper
+import com.zelton.core.rust.ZeltonNativeBridge
 import com.zelton.domain.model.GeneratedFile
 import com.zelton.domain.model.StatItem
 import com.zelton.domain.model.ToolCategory
@@ -1766,6 +1767,21 @@ class HashGeneratorTool @Inject constructor() : ZeltonTool {
         val algo = request.optionString("algo", "All")
         val upper = request.optionBoolean("uppercase", false)
         val bytes = request.textInput.toByteArray(Charsets.UTF_8)
+        if (ZeltonNativeBridge.isLoaded) {
+            val nativeOut = ZeltonNativeBridge.computeDigests(bytes, algo)
+            if (nativeOut != null && !nativeOut.startsWith("Unsupported")) {
+                val formatted = if (algo == "All") {
+                    if (upper) nativeOut.uppercase(Locale.ROOT) else nativeOut
+                } else {
+                    val hex = if (upper) nativeOut.uppercase(Locale.ROOT) else nativeOut
+                    "$algo: $hex"
+                }
+                return ToolExecutionResult.TextOutput(
+                    text = formatted,
+                    stats = listOf(StatItem("Input", "${bytes.size} B"), StatItem("Mode", algo))
+                )
+            }
+        }
         val algos = if (algo == "All") listOf("MD5", "SHA-1", "SHA-256", "SHA-512") else listOf(algo)
         return try {
             val out = algos.joinToString("\n") { a ->
@@ -1912,8 +1928,23 @@ class MarkdownEditorTool @Inject constructor() : ZeltonTool {
 class DevDiffTool @Inject constructor() : ZeltonTool {
     override val definition = DevDescriptors.diff
     override suspend fun execute(request: ToolExecutionRequest, onProgress: (Float, String) -> Unit): ToolExecutionResult {
+        val compareTo = request.optionString("compareTo", "")
+        if (ZeltonNativeBridge.isLoaded) {
+            val nativeDiff = ZeltonNativeBridge.lineDiff(request.textInput, compareTo)
+            if (nativeDiff != null) {
+                val diffLines = nativeDiff.lines()
+                return ToolExecutionResult.TextOutput(
+                    text = nativeDiff,
+                    extension = "diff",
+                    stats = listOf(
+                        StatItem("Added", "+${diffLines.count { it.startsWith("+ ") }}"),
+                        StatItem("Removed", "-${diffLines.count { it.startsWith("- ") }}")
+                    )
+                )
+            }
+        }
         val a = request.textInput.lines()
-        val b = request.optionString("compareTo", "").lines()
+        val b = compareTo.lines()
         if (a.size.toLong() * b.size.toLong() > 250_000L) {
             return ToolExecutionResult.Error("Input too large for full LCS matrix diff (max ~500x500 lines).")
         }
