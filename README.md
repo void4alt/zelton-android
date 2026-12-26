@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="screenshots/zelton_logo.png" width="140" alt="Zelton Pixel Honey Logo"/>
+
 # ZELTON — Pixel Honey Studio
 
 **200 Local-First Android Utilities · Hybrid Kotlin + Rust Native Engine**
